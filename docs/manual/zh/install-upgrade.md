@@ -1,0 +1,248 @@
+# 安装、升级与备份
+
+**先说清楚一件事：知识库平台的程序和数据库是分开的，和一般的应用程序一样。**
+
+- 安装时只装程序，**不装数据库，也不问数据库**。程序装好就能启动；第一次打开网页，用默认管理员登录，第一页就是“连接数据库”：填 PostgreSQL 的地址、专属账号和密码，测试，保存，程序自己建表。
+- 数据库放在哪是你们定的：生产环境推荐数据库单独一台（或用你们已有的 PostgreSQL 集群）。和 SimpleOps Agent 填同一个数据库服务的地址时，就是同一个 PostgreSQL 里两个库（Agent 用 `simpleops`，知识库平台用 `simpleops_knowledge`），互不影响。
+- 单机试用也一样：先在这台机器上装一个 PostgreSQL（下面“准备数据库”有可以直接复制的命令），再装程序。
+- 数据库的备份、高可用由数据库那边负责，知识库平台不替你们管。
+
+## 准备数据库
+
+要求：PostgreSQL 15 以上，字符集 UTF8，装好 pgvector 扩展（0.6.0 以上，建议 0.8.2 以上）。
+
+### 已经有 PostgreSQL
+
+请数据库管理员建一个专属账号，最省事的做法是连库一起建好，程序就不需要建库权限：
+
+```sql
+CREATE ROLE simpleops_kb LOGIN PASSWORD '换成你们自己的密码';
+CREATE DATABASE simpleops_knowledge OWNER simpleops_kb ENCODING 'UTF8' TEMPLATE template0;
+\c simpleops_knowledge
+CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector 要超级用户启用一次
+```
+
+也可以只建账号、给它建库权限（`CREATE ROLE simpleops_kb LOGIN CREATEDB PASSWORD '…';`），库由程序在“测试连接”时自己建。这种方式下库建好后还是要超级用户在库里执行一次 `CREATE EXTENSION vector;`，测试结果里会提示。
+
+数据库在别的机器上时，记得在数据库那边放行知识库平台所在的机器：`postgresql.conf` 的 `listen_addresses`、`pg_hba.conf` 加一行 `host  simpleops_knowledge  simpleops_kb  <平台机器的 IP>/32  scram-sha-256`，改完 `reload`。
+
+### 单机试用：自己装一个
+
+任选一种。装好后照上面建账号（在本机用 `sudo -u postgres psql` 进去执行），程序里填主机 `127.0.0.1`、端口 `5432`。
+
+- RHEL、Rocky、AlmaLinux 9（PostgreSQL 官方仓库）：
+
+  ```bash
+  sudo dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm
+  sudo dnf -qy module disable postgresql
+  sudo dnf install -y postgresql17-server pgvector_17
+  sudo /usr/pgsql-17/bin/postgresql-17-setup initdb
+  sudo systemctl enable --now postgresql-17
+  ```
+
+- Debian、Ubuntu（PostgreSQL 官方仓库）：
+
+  ```bash
+  sudo apt install -y postgresql-common
+  sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+  sudo apt install -y postgresql-17 postgresql-17-pgvector
+  ```
+
+- 有 Docker 或 Podman：
+
+  ```bash
+  sudo docker run -d --name postgres --restart unless-stopped \
+    -e POSTGRES_PASSWORD='换成超级用户的密码' -p 127.0.0.1:5432:5432 \
+    -v /var/lib/postgres-data:/var/lib/postgresql pgvector/pgvector:0.8.7-pg18
+  sudo docker exec -it postgres psql -U postgres     # 进去建账号
+  ```
+
+测试连接时如果报 `ident` 或 `peer` 认证失败，把 `pg_hba.conf` 里 `127.0.0.1/32` 那一行的认证方式改成 `scram-sha-256`，再 `sudo systemctl reload postgresql-17`（Debian/Ubuntu 是 `postgresql`）。
+
+## 安装
+
+安装包在 GitHub 仓库 [zed123-hub/simpleops-knowledge](https://github.com/zed123-hub/simpleops-knowledge/releases) 的 Releases 页面，按系统选一种。下面以 x86_64（amd64）为例，ARM 机器把文件名里的 `amd64` 换成 `arm64`。
+
+| 系统 | 安装包 | 怎么装 |
+| --- | --- | --- |
+| RHEL、Rocky、AlmaLinux、openEuler 等 | `simpleops-knowledge-linux-amd64.rpm` | `sudo dnf install ./simpleops-knowledge-linux-amd64.rpm`，再运行 `sudo simpleops-knowledge-setup` |
+| Debian、Ubuntu | `simpleops-knowledge-linux-amd64.deb` | `sudo apt install ./simpleops-knowledge-linux-amd64.deb`，再运行 `sudo simpleops-knowledge-setup` |
+| 其他带 systemd 的 Linux | `simpleops-knowledge-linux-amd64.tar.gz` | 解压后在解压出的目录里运行 `sudo bash deploy/install.sh` |
+
+知识库平台没有容器镜像。SimpleOps Agent 用容器方式跑时，知识库平台照样用上面的安装包装在宿主机或别的机器上。
+
+rpm 和 deb 只负责放文件，所以装完要再运行一次 `simpleops-knowledge-setup` 完成设置；tar 包的 `install.sh` 做的是同一件事。设置过程不提任何问题：
+
+1. 建运行服务的系统账号 `simpleops-knowledge`（已有就跳过）。
+2. 写好配置、生成安装令牌（只给服务器上的脚本用）。
+3. 装好 systemd 服务并启动。服务名是 `simpleops-knowledge`，默认端口 18900。没接数据库也照常启动。最后打印网页地址。
+
+然后用浏览器打开这个地址：
+
+1. **连接数据库**：用默认管理员登录（用户名 `SimpleOps`，密码 `SimpleOps`），填数据库的主机、端口、账号、密码（库名不填就用 `simpleops_knowledge`），点“测试连接”。测试会说清楚连不连得上、版本够不够、pgvector 有没有启用、库在不在（不在就用这个账号建）、库里有什么；有必须处理的问题时保存按钮是灰的。通过后点“保存并启动”，程序原地重启、建表，几秒后回到登录页。
+2. 再用 `SimpleOps` / `SimpleOps` 登录。新装时有一个空的“默认项目 / 默认环境”（ID 都是 `default`），在左边栏“项目和库”里改名或新建。
+3. **正式使用前先改默认管理员的密码**：点左下角头像 › 修改密码。注意：还没接数据库时，知道默认密码的人都能打开“连接数据库”这一页，所以装好后尽快接好数据库、改密码。
+
+数据库地址用数据目录里的 `secret.key` 加密后存在 `/var/lib/simpleops-knowledge/database.json`。以后要换地址，在“设定 › 数据库”里换（见下面“更换数据库地址”）。
+
+**自动化部署**（Ansible 等）想跳过网页上接数据库那一步：把连接串交给安装命令，它会写进 `/etc/simpleops-knowledge/credentials/db_url`（只有 root 能改），服务启动时直接用它。`PUBLIC_URL` 是浏览器打开知识库平台的地址（Agent 里的“打开知识库平台”、答复来源的链接都用它），不给就用 `http://本机IP:18900`：
+
+```bash
+sudo SIMPLEOPS_KNOWLEDGE_DB_URL='postgres://simpleops_kb:密码@db01.example.com:5432/simpleops_knowledge?sslmode=require' \
+     PUBLIC_URL='http://kb.example.com:18900' simpleops-knowledge-setup
+```
+
+同一台机器上已经装了 SimpleOps Agent、它还没接知识库，并且第一次安装时就用上面的方式接好了数据库，安装命令会自动建一个“运维”令牌把 Agent 接上（不想要就加 `SIMPLEOPS_KNOWLEDGE_CONNECT_AGENT=no`）。升级时不动 Agent 的设置。其他情况按[接入 SimpleOps Agent 和别的工具](connect.md)手动接。
+
+开着 firewalld 或 ufw 时，安装命令会打印放行端口的命令，但不会自己改防火墙。
+
+| 内容 | 位置 |
+| --- | --- |
+| 程序 | `/usr/bin/simpleops-knowledge`、`/usr/bin/simpleops-knowledge-setup` |
+| 脚本、配置模板、这份手册的副本 | `/usr/share/simpleops-knowledge/` |
+| 服务配置、安装令牌、安装时给的数据库地址 | `/etc/simpleops-knowledge/`（`config.yaml`、`knowledge.env`、`credentials/db_url`） |
+| 本机数据（项目和库的登记、加密密钥、网页上接的数据库地址、Git 只读令牌） | `/var/lib/simpleops-knowledge/`（`libraries.json`、`secret.key`、`database.json`、`credentials/`） |
+
+文档、原件、版本、向量都在数据库里。服务用专门的系统账号 `simpleops-knowledge` 运行，不用 root。
+
+## 网络受限时安装
+
+国内网络、或者装在不能上外网的内网时，安装过程里要联网的只有下载安装包（GitHub）。程序本身启动、升级都不联网，数据库也是你们自己准备的。
+
+- **安装包下载慢或下不了**：在能访问 GitHub 的电脑上从 Releases 页面下载，拷到服务器上再装，例如 `sudo dnf install ./simpleops-knowledge-linux-amd64.rpm`。每个版本都附了 `checksums.txt`，拷过去后可以用 `sha256sum -c checksums.txt --ignore-missing` 核对。
+- **模型**：向量模型、重排模型、图片理解模型都是可选的。完全不出内网时接本地部署的模型（Ollama、vLLM 等提供 OpenAI 兼容接口的），或者不配，只用关键词检索。
+- **Git 同步**：只访问你们填的 Git 仓库地址，内网的 GitLab、Gitea 照样能用。
+
+## 配 HTTPS
+
+知识库平台自己只提供 HTTP。要用 HTTPS（域名、证书），放在 Nginx 或 Caddy 后面：
+
+**1. 让平台只听本机**，并告诉它浏览器用的地址。改 `/etc/simpleops-knowledge/config.yaml`：
+
+```yaml
+server:
+  listen: "127.0.0.1:18900"
+  trusted_proxies: ["127.0.0.1"]           # 认代理转发来的真实地址，登录次数限制和操作日志才对
+  public_url: "https://kb.example.com"      # Agent 里的“打开知识库平台”、答复来源的链接用它
+```
+
+改完 `sudo systemctl restart simpleops-knowledge`。
+
+**2. 配 Nginx**（证书路径换成你们自己的）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name kb.example.com;
+    ssl_certificate     /etc/nginx/certs/kb.example.com.crt;
+    ssl_certificate_key /etc/nginx/certs/kb.example.com.key;
+
+    client_max_body_size 210m;        # 一次最多上传 200MB 的 zip
+
+    location / {
+        proxy_pass http://127.0.0.1:18900;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;          # MCP 的结果是流式返回的
+        proxy_read_timeout 300s;      # 大文件导入要一会儿
+    }
+}
+```
+
+或者配 Caddy（自动申请和续期证书）：
+
+```
+kb.example.com {
+    reverse_proxy 127.0.0.1:18900
+}
+```
+
+**3. Agent 改地址**：Agent 和平台不在同一台机器时，到 Agent“设定 › 知识库”把平台地址换成 `https://kb.example.com`，点“测试连接”再保存。在同一台机器上的可以继续用 `http://127.0.0.1:18900`。
+
+## 升级
+
+- rpm / deb：下载新版本的包，用和安装时一样的命令再装一次。装包时会自动更新服务并重启，不用再运行 `simpleops-knowledge-setup`。
+- tar 包：解压新版本，再运行一次 `sudo bash deploy/install.sh`。
+
+升级会保留 `config.yaml`、项目和库的登记、令牌、数据库地址和库里的数据，数据库表结构的变化在服务启动时自动执行。
+
+- **和 Agent 一起升级**：知识库平台和 SimpleOps Agent 用同一个版本号，接在一起用时两边装同一个版本。
+- **从 v1.0.0-rc.3 及更早版本升级**：以前知识库平台的安装包在 simpleops-agent 仓库的 Releases 里，从 v1.0.0-rc.4 起在本仓库。包名、服务名、安装位置都没变，下载新地址的包照常升级即可，数据原样保留。
+
+升级前建议先备份数据库（见下一节）。有的版本改了数据库表结构，旧程序会拒绝在新表结构上启动，这时回退要同时恢复旧程序和升级前的备份。
+
+## 备份和恢复
+
+数据库是你们的，备份按你们数据库的方案做；知识库平台不在本机另做备份。没有现成方案时，最简单的是每天 `pg_dump` 一次：
+
+```bash
+pg_dump -Fc -d 'postgres://simpleops_kb:密码@db01:5432/simpleops_knowledge' -f simpleops_knowledge-$(date +%Y%m%d).dump
+```
+
+恢复：先停服务（`systemctl stop simpleops-knowledge`），用 `pg_restore --clean --if-exists --no-owner -d '<连接串>' <备份文件>` 恢复，再启动。
+
+除了数据库，还要备份数据目录 `/var/lib/simpleops-knowledge/`：
+
+- `secret.key`：库里的模型 API Key、数据库地址都是用它加密的，丢了只能在网页上重新填；
+- `libraries.json`：项目和库的登记；
+- `credentials/`：Git 同步用的只读令牌（丢了在网页上重新加）。
+
+## 更换数据库地址
+
+数据库换了机器、换成集群给的 VIP 时，不用重装，在网页上换地址就行。文档、模型设置、接口令牌、账号都在同一个库里，**整库一起换**。
+
+**谁能换**：只有根账号 `SimpleOps`，而且要先改掉初始密码。管理员能看到现在用的是哪个库，但看不到更换按钮。
+
+**在哪换**：“设定 › 数据库”，点“更换数据库地址”：
+
+1. **填新地址**：主机（IP、域名或集群的 VIP）、端口、库名、账号、密码，也可以切到“连接串”整条粘贴。库名不填就用 `simpleops_knowledge`，库不存在时用这个账号建。点“测试”：检查能不能连上、版本、字符集、pgvector，并报告这个库里有什么（空库、知识库平台的数据、还是别的系统的表）。不能换到 SimpleOps Agent 的库，测试时会拦下。**测试不会改新库里的数据。**
+2. **确认**：页面列出换过去会怎样，再输一次根账号密码，并手动输入新库的库名（不能粘贴），防止手滑。
+3. **重启**：平台等正在执行的后台任务（建索引、图片理解、Git 同步）做完，最多 1 分钟，然后自己重启，启动时先试新地址：
+   - 成功：用新库里的账号重新登录。
+   - 连不上、建表失败、启动超时：**自动换回原来的地址**，页面上显示没换成的原因。
+
+换过之后有“换回上一个”按钮。每次更换都记在操作日志里，不记密码。
+
+几件要知道的事：
+
+- **网页不复制数据**。要把现在的数据带过去，先按下面“把数据带到新库”导出、导入，再来换地址。
+- 新库要装 pgvector：库里还没启用时，要数据库的超级用户先在那个库里执行一次 `CREATE EXTENSION vector;`。
+- 换到空库后，文档、模型设置、接口令牌都要重新来，**Agent 要用新库里发的令牌重新接**（Agent 的“设定 › 知识库”里换令牌）。
+- 项目和库的登记（`libraries.json`）和 Git 只读令牌在本机的数据目录里，换库时不变。
+- 换到空库会新建根账号 `SimpleOps`（初始密码）。要在网页上“换回上一个”，得先把新库里根账号的初始密码改掉。
+
+**网页进不去时**：在服务器上 `systemctl stop simpleops-knowledge`，把 `/var/lib/simpleops-knowledge/database.json` 改个名字，再 `systemctl start simpleops-knowledge`。网页会回到“连接数据库”页，用默认管理员登录后填新地址。
+
+### 把数据带到新库
+
+最好在没人用的时候做：导出之后、换地址之前新写进去的数据不会带过去。
+
+1. **导出现在的库**：`pg_dump -Fc -d '<现在的连接串>' -f simpleops_knowledge.dump`。
+2. **准备新库**：由数据库管理员建好库（UTF8）、账号，并启用 pgvector（见上面“准备数据库”）。
+3. **导入**（`pg_restore` 用 16 及以上版本的客户端）：
+
+   ```bash
+   pg_restore --no-owner --no-privileges --no-comments --exit-on-error -d '<新库连接串>' simpleops_knowledge.dump
+   ```
+
+   `--no-owner --no-privileges` 让表归新库的账号所有；`--no-comments` 跳过 vector 扩展上的注释（普通账号改不了它，不跳过会报 `must be owner of extension vector`，不影响数据）。
+4. 在网页上更换数据库地址：测试结果应显示知识库平台的数据，文档数量和原来对得上；同一台服务器上的数据目录没变，API Key 都能解开，Agent 用的令牌也照样能用。
+
+## 忘了根账号密码
+
+根账号 `SimpleOps` 改过密码又忘了时，在服务器上以 root 执行：
+
+```bash
+sudo bash /usr/share/simpleops-knowledge/deploy/reset-root-password.sh
+```
+
+输入 `yes` 确认后，密码恢复成 `SimpleOps`，根账号原来的登录全部作废。只影响知识库平台，SimpleOps Agent 的账号是分开的。
+
+## 卸载
+
+- rpm / deb：`sudo dnf remove simpleops-knowledge` 或 `sudo apt remove simpleops-knowledge`。会停掉服务、删掉程序；配置和数据目录留着。
+- tar 包：`sudo bash /usr/share/simpleops-knowledge/deploy/uninstall.sh`。加 `--purge` 会连配置、令牌和本机的数据目录一起删。
+
+卸载不会连到数据库删东西：库 `simpleops_knowledge` 留着，不要了由数据库管理员删（`DROP DATABASE simpleops_knowledge;`）。接着它的 SimpleOps Agent 请在“设定 › 知识库”里点“断开”。

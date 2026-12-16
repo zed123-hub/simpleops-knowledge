@@ -1,0 +1,43 @@
+# 发布：推送 v1.2.3 这样的标签时运行。
+#
+#   安装包  打出 tar.gz、rpm、deb（amd64 和 arm64），连同 CHANGELOG.md 里这个版本的更新说明，
+#           存成一个“草稿” Release。人看过没问题，再到 Releases 页面点发布。
+#
+# 知识库平台没有容器镜像（装在宿主机或单独一台机器上，用上面的安装包）。
+# v1.0.0-rc.1 这种带后缀的标签是预发布：不会成为 latest，README 里的安装命令也不会指向它。
+name: 发布
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write   # 创建 Release、上传安装包
+
+jobs:
+  packages:
+    name: 安装包
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # GoReleaser 要看到标签
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 取出这个版本的更新说明
+        run: bash deploy/packaging/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-notes.md"
+      - name: 打包并创建草稿 Release
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

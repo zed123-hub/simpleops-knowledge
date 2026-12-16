@@ -1,0 +1,140 @@
+# 发布配置（GoReleaser v2）：知识库平台 SimpleOps Knowledge 打 tar.gz、rpm、deb 三种安装包，发到 GitHub Releases。
+#
+#   本地试打，不发布：goreleaser release --snapshot --clean --skip=publish
+#   正式发布：推一个 v1.2.3 这样的标签，由 .github/workflows/release.yml 运行
+#
+# 三种包里的东西一样，装出来的位置也一样（程序 /usr/bin，脚本 /usr/share/simpleops-knowledge，
+# 配置 /etc/simpleops-knowledge，数据 /var/lib/simpleops-knowledge），只是放的方式不同：
+#   tar.gz   解压后运行 deploy/install.sh，它把文件复制过去再做设置
+#   rpm/deb  包管理器把文件放好，装完后运行 simpleops-knowledge-setup 做设置（就是同一个 install.sh）
+# 版本号和 SimpleOps Agent 一起走：同一个版本号的两个程序接口约定（contract/）一致。
+version: 2
+project_name: simpleops-knowledge
+
+before:
+  hooks:
+    # 前端先打包，并复制到后端的 kbwebui 包里：接下来编译出的 simpleops-knowledge 自带网页。
+    - make web
+
+builds:
+  # 纯 Go（不依赖 CGO），老系统也能直接运行。
+  - id: simpleops-knowledge
+    dir: backend
+    main: ./cmd/simpleops-knowledge
+    binary: simpleops-knowledge
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    # 把时区数据编进程序：机器上没装 tzdata 时，环境的时区（Git 同步按它定时）照样能用。
+    tags:
+      - timetzdata
+    # 版本号和标签一模一样（v1.2.3），试打时写成快照版本。
+    ldflags:
+      - -s -w -X github.com/zed123-hub/simpleops-knowledge/internal/kbapp.Version={{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}
+
+# 文件名里不带版本号：README 里的安装命令用 releases/latest/download/<文件名>，每次发版都不用改。
+archives:
+  - id: tar
+    ids: [simpleops-knowledge]
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+    wrap_in_directory: true
+    files:
+      # dst 是它在包里的位置。程序由 GoReleaser 自己放在包的最上层（install.sh 认这个位置）。
+      - src: deploy/*.sh
+        dst: deploy
+        strip_parent: true
+      - src: deploy/*.service
+        dst: deploy
+        strip_parent: true
+      - src: deploy/simpleops-knowledge-setup
+        dst: deploy
+        strip_parent: true
+      - src: configs/knowledge.default.yaml
+        dst: configs/knowledge.default.yaml
+      # 使用手册随包带一份，内网机器上也能看。
+      - src: docs/manual
+        dst: docs/manual
+      - LICENSE
+      - NOTICE
+      - THIRD_PARTY_LICENSES
+      - README.md
+      - CHANGELOG.md
+
+nfpms:
+  - id: packages
+    ids: [simpleops-knowledge]
+    package_name: simpleops-knowledge
+    file_name_template: "{{ .PackageName }}-{{ .Os }}-{{ .Arch }}"
+    formats:
+      - rpm
+      - deb
+    vendor: The SimpleOps Authors
+    homepage: https://github.com/zed123-hub/simpleops-knowledge
+    maintainer: The SimpleOps Authors <noreply@github.com>
+    description: |-
+      SimpleOps Knowledge：运维知识库平台。
+      有自己的网页和账号，按项目和环境管理文档、检索，并通过 MCP（search / fetch）给 SimpleOps Agent 或别的 AI 工具查。
+    license: Apache-2.0
+    section: admin
+    bindir: /usr/bin
+    contents:
+      # 这几个目录也登记成归这个包所有，卸载时才会一起删掉（rpm 不删不属于任何包的空目录）。
+      - dst: /usr/share/simpleops-knowledge
+        type: dir
+      - dst: /usr/share/simpleops-knowledge/deploy
+        type: dir
+      - dst: /usr/share/simpleops-knowledge/configs
+        type: dir
+      - dst: /usr/share/simpleops-knowledge/docs
+        type: dir
+      - src: deploy/*.sh
+        dst: /usr/share/simpleops-knowledge/deploy/
+      - src: deploy/*.service
+        dst: /usr/share/simpleops-knowledge/deploy/
+      - src: deploy/simpleops-knowledge-setup
+        dst: /usr/share/simpleops-knowledge/deploy/simpleops-knowledge-setup
+      - src: docs/manual/
+        dst: /usr/share/simpleops-knowledge/docs/manual/
+        type: tree
+      # 配置模板。真正生效的 /etc/simpleops-knowledge/config.yaml 由 simpleops-knowledge-setup 第一次运行时从模板生成，升级不会覆盖它。
+      - src: configs/knowledge.default.yaml
+        dst: /usr/share/simpleops-knowledge/configs/knowledge.default.yaml
+      - src: LICENSE
+        dst: /usr/share/simpleops-knowledge/LICENSE
+      - src: NOTICE
+        dst: /usr/share/simpleops-knowledge/NOTICE
+      - src: THIRD_PARTY_LICENSES
+        dst: /usr/share/simpleops-knowledge/THIRD_PARTY_LICENSES
+      # 装完后做设置的命令。
+      - src: deploy/simpleops-knowledge-setup
+        dst: /usr/bin/simpleops-knowledge-setup
+        file_info:
+          mode: 0755
+    scripts:
+      postinstall: deploy/postinstall.sh
+      preremove: deploy/preremove.sh
+      postremove: deploy/postremove.sh
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev+{{ .ShortCommit }}"
+
+# 更新说明手写在 CHANGELOG.md 里：release.yml 用 release-notes.sh 截出当前版本那一节，
+# 通过 --release-notes 传进来，GoReleaser 就直接用这个文件，不从 git 提交生成。
+# 注意不要写 changelog: disable: true —— 那样连 --release-notes 传进来的说明也会被丢掉，Release 页是空的。
+
+release:
+  # 先存成草稿：人看过更新说明和安装包再点发布。
+  draft: true
+  # v1.0.0-rc.1 这样的标签自动标成“预发布”，不会成为 latest。
+  prerelease: auto

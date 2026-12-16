@@ -1,0 +1,14 @@
+SimpleOps Knowledge
+Copyright 2026 The SimpleOps Authors
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full text.
+
+This product was split out of SimpleOps Agent
+(https://github.com/zed123-hub/simpleops-agent) after version
+1.0.0-rc.3. Its earlier history is in that repository.
+
+This product bundles third-party software. The license and copyright
+notice of every bundled component are listed in THIRD_PARTY_LICENSES,
+which is kept in this repository and shipped with every release
+package.

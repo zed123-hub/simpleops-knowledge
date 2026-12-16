@@ -1,0 +1,19 @@
+name: 功能建议
+description: 想让它多做一件事，或者换一种做法
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题
+      description: 先说场景和痛点，再说方案。例如“参数表放在 Git 上，每次改完都要手动上传一遍”
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你设想的做法
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 现在是怎么绕过去的
