@@ -5,7 +5,7 @@
     仓库地址只收 https://（或 http://），令牌从“凭据”里选（也可以在这里新增，保存后页面看不到内容），公开仓库不用选；
     默认收 Word、Excel、PPT、PDF、Markdown、文本、CSV、draw.io / Visio 图，代码和脚本要勾选才收（代码一般用 Git MCP 现查）；
     “测试连接”会真的连一次仓库，告诉你分支、目录在不在、会收几个文件，不导入任何东西。
-  新建时：从文件夹菜单点进来就绑定那个文件夹（要是空的）；从目录树上方的按钮点进来就新建一个文件夹。
+  新建时：从文件夹菜单点进来就绑定那个文件夹（要是空的）；从知识库页右上角的“绑定 Git 仓库”点进来就新建一个文件夹。
 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -224,7 +224,7 @@ const canSave = computed(() => form.repo_url.trim() !== '' && (editing.value || 
           </template>
           <input v-if="form.every !== 'manual'" v-model="form.time" type="time" class="time" />
         </div>
-        <p class="small muted">{{ form.every === 'manual' ? t('不定时同步，需要时在文件夹菜单里点“立即同步”。') : tzHint }}</p>
+        <p class="small muted">{{ form.every === 'manual' ? t('不定时同步，需要时进到这个文件夹，点右上角的“立即同步”。') : tzHint }}</p>
         <label v-if="editing && form.every !== 'manual'" class="check"><input v-model="form.enabled" type="checkbox" /> {{ t('开启定时同步（关掉后只能手动同步）') }}</label>
       </div>
 
@@ -235,7 +235,7 @@ const canSave = computed(() => form.repo_url.trim() !== '' && (editing.value || 
           <option v-for="e in environments" :key="e.id" :value="e.id">{{ e.name }}</option>
         </select>
       </label>
-      <p class="small muted wide">{{ t('同步成功或失败都不发通知，结果在文件夹菜单的“同步记录”里看。') }}</p>
+      <p class="small muted wide">{{ t('同步成功或失败都不发通知，结果在知识库的“同步记录”页签里看。') }}</p>
 
       <label v-if="!editing && !folder" class="field">
         <span>{{ t('放进新文件夹') }}</span>

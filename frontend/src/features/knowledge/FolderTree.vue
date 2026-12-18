@@ -1,12 +1,12 @@
 <!--
   知识库左侧的目录树。
     全部文档：当前库（环境库或项目通用库）的全部文档；未归类：没有放进任何目录的文档；下面是目录（可以多层）。
-    点目录看里面的文档；右键（或悬停时的“…”）可以新建子目录、重命名、移动、删除，管理员还能把整个目录移到其他库；
+    点目录看里面的文档；右键（或行尾的“…”，悬停或选中时显示）可以新建子目录、重命名、移动、删除，管理员还能把整个目录移到其他库；
     把右边列表里的文档拖到目录上就是移动。展开 / 收起的状态记在浏览器里。
   这个组件只负责显示和发出事件，增删改由 KnowledgeView 调接口。
-  Git 同步（docs/design/26）：绑定了 Git 的文件夹带“Git”标记（同步中、失败也标出来），菜单里有立即同步、同步记录、同步设置、
-  解除绑定；同步建出的子文件夹带锁，内容只能在 Git 上改，菜单只有“同步记录”，也不能把文档拖进去。管理员在普通文件夹的菜单里、
-  或目录树上方的按钮“绑定 Git”。
+  Git 同步（docs/design/26）：绑定了 Git 的文件夹带“Git”标记（同步中、失败也标出来），菜单里有立即同步、同步记录（跳到
+  「同步记录」页签）、同步设置、解除绑定；同步建出的子文件夹带锁，内容只能在 Git 上改，菜单只有“同步记录”，也不能把文档拖进去。
+  管理员在空的普通文件夹的菜单里可以“绑定 Git 仓库…”；新建一个文件夹来绑定的入口在知识库页右上角。
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -35,7 +35,7 @@ const emit = defineEmits<{
   changeLibrary: [folder: KBFolder]
   remove: [folder: KBFolder]
   dropDocument: [documentId: number, folderId: number | null]
-  bindGit: [folder: KBFolder | null]
+  bindGit: [folder: KBFolder]
   syncGit: [source: KBGitSource]
   editGit: [source: KBGitSource]
   gitRuns: [source: KBGitSource]
@@ -137,7 +137,6 @@ function onDrop(event: DragEvent, folderId: number | null) {
     <div class="tree-head">
       <span class="muted small">{{ t('目录') }}</span>
       <span class="spacer"></span>
-      <button v-if="canManageGit" class="icon" :title="t('绑定 Git 仓库（新建一个文件夹，定时同步仓库里的设计书、参数表）')" @click="emit('bindGit', null)"><Icon name="merge" :size="15" /></button>
       <button v-if="editable" class="icon" :title="t('新建目录')" @click="emit('create', null)"><Icon name="folder-plus" :size="15" /></button>
     </div>
     <button class="node" :class="{ active: selected === 'all' }" @click="emit('select', 'all')">
@@ -201,7 +200,7 @@ function onDrop(event: DragEvent, folderId: number | null) {
 .chev { border: none; padding: 1px; margin-left: -4px; color: var(--color-text-muted); }
 .chev.hidden { visibility: hidden; }
 .more { padding: 1px 3px; visibility: hidden; }
-.node:hover .more { visibility: visible; }
+.node:hover .more, .node.active .more { visibility: visible; } /* 选中的那行常显：触屏没有悬停 */
 .empty { padding: 6px 8px; line-height: 1.5; }
 .git-badge { flex: none; font-size: 10.5px; }
 .git-badge.git { color: var(--color-accent); }

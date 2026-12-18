@@ -328,7 +328,7 @@ const locNote = t('改的是从原件解析出的文字版（入库检索的那�
       <p v-if="doc.git" class="banner small git-source">
         {{ t('来自 Git：{name} · 分支 {branch} · {path} · 提交 {commit}（{time} 同步）', { name: doc.git.source_name, branch: doc.git.branch, path: doc.git.path, commit: doc.git.commit.slice(0, 8), time: timeText(doc.git.synced_at) }) }}
         <a v-if="doc.git.link" :href="doc.git.link" target="_blank" rel="noopener noreferrer">{{ t('在 Git 中打开') }} <Icon name="external" :size="12" /></a>
-        <br />{{ t('内容只能在 Git 仓库里改，改完等定时同步或在文件夹菜单里点“立即同步”。负责人、核实周期可以在“属性”里改。') }}
+        <br />{{ t('内容只能在 Git 仓库里改，改完等定时同步，或进到同步的文件夹点右上角的“立即同步”。负责人、核实周期可以在“属性”里改。') }}
       </p>
       <p v-else-if="synced" class="banner small">{{ t('这篇文档在 Git 同步的文件夹里，内容只能在仓库里改。') }}</p>
       <p v-if="otherEnvironment" class="banner warn">

@@ -5,11 +5,14 @@
   通用库只有管理员能改，上传、新建都要勾选确认；管理员可以把文档或目录移到其他库。
     左边：目录树（全部文档 / 未归类 / 各级目录）；
     右边：文档列表，点开是文档详情（查看、编辑、属性、历史版本）；
-    上方标签页：文档 / 回收站 / 检索测试与评估 / 设置（检索参数；向量、重排模型在“设定 › 模型”）。
+    上方标签页：文档 / 回收站 / 同步记录（绑定了 Git 才有）/ 检索测试与评估 / 设置（检索参数；向量、重排模型在“设定 › 模型”）。
   地址栏 #/knowledge/12 直接打开 12 号文档（右侧内置浏览器里“在知识库中打开”用的就是它），打开后切到文档所在库的标签。
   只读角色只能看；环境库的新建、上传、移动、删除等按钮对“运维”和“管理员”显示，通用库的只对“管理员”显示。
-  知识库更新策略（docs/design/26）：管理员可以把文件夹绑定到 Git 仓库的目录，按同步时间单向同步；
-  选中同步来的文件夹时列表上方说明来源，可以“立即同步”、看同步记录；里面不能上传、新建，文档只能在 Git 上改。
+  知识库更新策略（docs/design/26）：管理员可以把文件夹绑定到 Git 仓库的目录，按同步时间单向同步。
+    右上角做事：管理员有“绑定 Git 仓库”（新建一个文件夹来绑定）；选中同步来的文件夹时，“新建文档、上传”换成“立即同步”
+    （同步来的文件夹里不能上传、新建，文档只能在 Git 上改）。
+    页签看结果：「同步记录」页签放每个来源的卡片和历次同步；选中同步文件夹时列表上方的横条只写状态（失败变红），
+    带一个“查看同步记录”跳过去。
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -40,10 +43,10 @@ import DocumentDetail from './DocumentDetail.vue'
 import DocumentList from './DocumentList.vue'
 import EvalView from './EvalView.vue'
 import FolderTree from './FolderTree.vue'
-import { folderPath, imagesBusy, type EnvOption, type FolderSel } from './folders'
+import { folderPath, imagesBusy, timeText, type EnvOption, type FolderSel } from './folders'
 import GitSourceDialog from './GitSourceDialog.vue'
-import { runBadge, sourceLine } from './gitsync'
-import SyncRunsDialog from './SyncRunsDialog.vue'
+import { sourceBadge } from './gitsync'
+import GitSyncView from './GitSyncView.vue'
 import { kbHelp } from './help'
 import KnowledgeSettings from './KnowledgeSettings.vue'
 import { libraryName } from './library'
@@ -56,7 +59,7 @@ import UploadDialog from './UploadDialog.vue'
 const props = defineProps<{ scope: Scope; environments: EnvOption[] }>()
 const emit = defineEmits<{ openModels: [] }>()
 
-type Tab = 'docs' | 'trash' | 'eval' | 'settings'
+type Tab = 'docs' | 'trash' | 'sync' | 'eval' | 'settings'
 const tab = ref<Tab>('docs')
 /** 看哪个库：当前环境的环境库，或项目通用库 */
 const libTab = ref<'env' | 'common'>('env')
@@ -83,7 +86,8 @@ const relocating = ref<{ kind: 'doc' | 'folder'; id: number; title: string; curr
 const sources = ref<KBGitSource[]>([])
 /** 绑定 / 同步设置弹窗：source 是修改，folder 是绑定已有文件夹，都没有是新建文件夹 */
 const gitDialog = ref<{ source?: KBGitSource | null; folder?: KBFolder | null } | null>(null)
-const runsFor = ref<KBGitSource | null>(null)
+/** 「同步记录」页签只看哪个来源（从横条、文件夹菜单跳过去时设好），null 是全部 */
+const syncFocus = ref<number | null>(null)
 /** 从 Git 同步的文件夹（绑定的和同步建出的子文件夹） */
 const syncedFolders = computed(() => new Set(folders.value.filter((f) => f.sync_source_id).map((f) => f.id)))
 /** 选中的文件夹属于哪个来源 */
@@ -91,6 +95,23 @@ const selectedSource = computed(() => {
   if (typeof selected.value !== 'number') return null
   const f = folders.value.find((x) => x.id === selected.value)
   return f?.sync_source_id ? (sources.value.find((x) => x.id === f.sync_source_id) ?? null) : null
+})
+/** 同步文件夹上方的横条：只说现在的状态（失败变红、部分失败变黄），细节在「同步记录」页签 */
+const gitBanner = computed(() => {
+  const src = selectedSource.value
+  if (!src) return null
+  const where = src.branch + (src.path ? ` · ${src.path}` : '')
+  if (src.running) return { tone: '', text: t('正在从 Git 同步（{where}）…', { where }) }
+  const when = timeText(src.last_synced_at)
+  switch (src.last_status) {
+    case 'failed':
+      return { tone: 'failed', text: t('上次同步失败：{error}', { error: src.last_error || t('原因见同步记录') }) }
+    case 'partial':
+      return { tone: 'partial', text: t('上次同步 {when} 有文件没收进来，原因见同步记录。内容只能在 Git 仓库里改。', { when }) }
+    case 'done':
+      return { tone: '', text: t('从 Git 同步（{where}），内容只能在仓库里改。上次同步 {when}。', { where, when }) }
+  }
+  return { tone: '', text: t('从 Git 同步（{where}），还没同步过。', { where }) }
 })
 
 const projectId = computed(() => props.scope.project_id)
@@ -128,6 +149,7 @@ async function loadSources() {
   } catch {
     sources.value = []
   }
+  if (!sources.value.length && tab.value === 'sync') tab.value = 'docs'
   const running = sources.value.some((x) => x.running)
   window.clearTimeout(sourceTimer)
   if (running) sourceTimer = window.setTimeout(loadSources, 3000)
@@ -381,8 +403,22 @@ async function unbindGit(src: KBGitSource) {
   }
 }
 
-function openFromRuns(id: number) {
-  runsFor.value = null
+/** 打开「同步记录」页签；从某个来源（横条、文件夹菜单）跳过来时只看它 */
+function openSyncTab(src: KBGitSource | null) {
+  syncFocus.value = src?.id ?? null
+  tab.value = 'sync'
+  openDoc(null)
+}
+
+/** 从「同步记录」页签回到文档页：打开一个文件夹，或一篇文档 */
+function openFolderFromSync(folderId: number) {
+  tab.value = 'docs'
+  query.value = ''
+  selected.value = folderId
+  openDoc(null)
+}
+function openDocFromSync(id: number) {
+  tab.value = 'docs'
   openDoc(id)
 }
 
@@ -401,9 +437,18 @@ function onCreated(doc: KBDocument) {
         <HelpTip :text="kbHelp.page" :label="t('知识库说明')" />
         <span class="muted">{{ scope.project_name || scope.project_id }} · {{ envLabel }}</span>
         <span class="spacer"></span>
-        <template v-if="canWrite && tab === 'docs'">
-          <button :disabled="!!selectedSource" :title="selectedSource ? t('这个文件夹从 Git 同步，不能在页面上新建') : ''" @click="showNew = true"><Icon name="plus" :size="14" /> {{ t('新建文档') }}</button>
-          <button class="primary" :disabled="!!selectedSource" :title="selectedSource ? t('这个文件夹从 Git 同步，请把文件提交到仓库') : ''" @click="showUpload = true"><Icon name="upload" :size="14" /> {{ t('上传') }}</button>
+        <!-- 在同步来的文件夹里：不能新建、上传，换成“立即同步” -->
+        <template v-if="tab === 'docs' && selectedSource">
+          <button v-if="canWrite" class="primary" :disabled="!!selectedSource.running" @click="syncNow(selectedSource)">
+            <Icon name="refresh" :size="14" /> {{ selectedSource.running ? t('同步中…') : t('立即同步') }}
+          </button>
+        </template>
+        <template v-else-if="tab === 'docs' || tab === 'sync'">
+          <button v-if="isAdmin" :title="t('新建一个文件夹，定时同步 Git 仓库里的设计书、参数表')" @click="gitDialog = { folder: null }"><Icon name="merge" :size="14" /> {{ t('绑定 Git 仓库') }}</button>
+          <template v-if="canWrite && tab === 'docs'">
+            <button @click="showNew = true"><Icon name="plus" :size="14" /> {{ t('新建文档') }}</button>
+            <button class="primary" @click="showUpload = true"><Icon name="upload" :size="14" /> {{ t('上传') }}</button>
+          </template>
         </template>
       </div>
 
@@ -423,6 +468,9 @@ function onCreated(doc: KBDocument) {
       <div class="tabs">
         <button :class="{ active: tab === 'docs' }" @click="tab = 'docs'">{{ t('文档') }}</button>
         <button :class="{ active: tab === 'trash' }" @click="tab = 'trash'; openDoc(null)">{{ t('回收站') }}</button>
+        <button v-if="sources.length" :class="{ active: tab === 'sync' }" @click="openSyncTab(null)">
+          {{ t('同步记录') }}<span v-if="sources.some((s) => !s.running && s.last_status === 'failed')" class="tab-alert" :title="t('有来源上次同步失败')"></span>
+        </button>
         <button :class="{ active: tab === 'eval' }" @click="tab = 'eval'; openDoc(null)">{{ t('检索测试与评估') }}</button>
         <button :class="{ active: tab === 'settings' }" @click="tab = 'settings'; openDoc(null)">{{ t('设置') }}</button>
       </div>
@@ -445,7 +493,7 @@ function onCreated(doc: KBDocument) {
             @bind-git="(f) => (gitDialog = { folder: f })"
             @edit-git="(src) => (gitDialog = { source: src })"
             @sync-git="syncNow"
-            @git-runs="(src) => (runsFor = src)"
+            @git-runs="openSyncTab"
             @unbind-git="unbindGit"
             @create="createFolder"
             @rename="renameFolder"
@@ -477,15 +525,10 @@ function onCreated(doc: KBDocument) {
               <label class="check inline"><input v-model="onlyOutdated" type="checkbox" /> {{ t('只看可能过期') }}</label>
               <input v-model="query" class="search" :placeholder="t('按标题搜索这个库')" />
             </div>
-            <div v-if="selectedSource" class="banner git-banner small">
-              <span class="badge" :class="selectedSource.running ? 'running' : runBadge(selectedSource.last_status).cls">{{ selectedSource.running ? t('同步中') : runBadge(selectedSource.last_status).label }}</span>
-              <span class="git-text">
-                {{ t('从 Git 同步：{name}（{line}）。内容只能在 Git 仓库里改，改完点“立即同步”或等定时同步。', { name: selectedSource.name, line: sourceLine(selectedSource) }) }}
-                <template v-if="selectedSource.last_status === 'failed' && selectedSource.last_error"><br />{{ t('上次失败：{error}', { error: selectedSource.last_error }) }}</template>
-              </span>
-              <span class="spacer"></span>
-              <button v-if="canWrite" class="small" :disabled="!!selectedSource.running" @click="syncNow(selectedSource)"><Icon name="refresh" :size="13" /> {{ t('立即同步') }}</button>
-              <button class="small" @click="runsFor = selectedSource"><Icon name="clock" :size="13" /> {{ t('同步记录') }}</button>
+            <div v-if="selectedSource && gitBanner" class="banner git-banner small" :class="gitBanner.tone" role="status">
+              <span class="badge" :class="sourceBadge(selectedSource).cls">{{ sourceBadge(selectedSource).label }}</span>
+              <span class="git-text">{{ gitBanner.text }}</span>
+              <button class="link" @click="openSyncTab(selectedSource)">{{ t('查看同步记录') }} <Icon name="arrow-right" :size="12" /></button>
             </div>
             <p v-if="error" class="banner error">{{ error }}</p>
             <DocumentList
@@ -508,12 +551,25 @@ function onCreated(doc: KBDocument) {
             <p v-else-if="!loading && !error" class="muted empty">
               {{ query.trim() || onlyDrafts || onlyOutdated ? t('没有符合条件的文档。') : t('这里还没有文档。') }}
               <template v-if="canWrite && !query.trim()">{{ t('可以点右上角“上传”，选文件、整个文件夹或 zip 一次传上来。') }}</template>
+              <template v-if="isAdmin && !query.trim() && !sources.length">{{ t('资料在 Git 仓库里的，可以点“绑定 Git 仓库”，以后自动同步。') }}</template>
             </p>
           </template>
         </section>
       </div>
 
       <TrashView v-else-if="tab === 'trash'" :library="library" :editable="canWrite" @changed="refresh" />
+      <GitSyncView
+        v-else-if="tab === 'sync'"
+        :sources="sources"
+        :focus="syncFocus"
+        :can-sync="canWrite"
+        :can-manage="isAdmin"
+        @sync="syncNow"
+        @edit="(src) => (gitDialog = { source: src })"
+        @unbind="unbindGit"
+        @open-folder="openFolderFromSync"
+        @open-document="openDocFromSync"
+      />
       <EvalView v-else-if="tab === 'eval'" :scope="scope" :library="library" :environments="environments" :editable="canOperate" />
       <KnowledgeSettings v-else @open-models="emit('openModels')" @saved="(r) => (retrieval = r)" />
     </div>
@@ -556,7 +612,6 @@ function onCreated(doc: KBDocument) {
       @close="gitDialog = null"
       @saved="onGitSaved"
     />
-    <SyncRunsDialog v-if="runsFor" :source="runsFor" @close="runsFor = null" @open-document="openFromRuns" @finished="refresh" />
     <LibraryMoveDialog
       v-if="relocating"
       :title="relocating.title"
@@ -590,7 +645,13 @@ function onCreated(doc: KBDocument) {
 .search { width: 220px; }
 .empty { line-height: 1.7; }
 .git-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; line-height: 1.6; }
-.git-text { flex: 1 1 320px; min-width: 0; }
+.git-text { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+/* 上次同步失败：整条变红；部分失败：变黄 */
+.git-banner.failed { color: var(--color-error); border-color: color-mix(in srgb, var(--color-error) 45%, var(--color-border)); background: color-mix(in srgb, var(--color-error) 8%, var(--color-surface)); }
+.git-banner.partial { border-color: color-mix(in srgb, var(--color-empty) 45%, var(--color-border)); background: color-mix(in srgb, var(--color-empty) 8%, var(--color-surface)); }
+.git-banner .link { border: none; background: none; padding: 0; color: var(--color-accent); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+/* 「同步记录」页签上的小红点：有来源上次同步失败 */
+.tab-alert { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--color-error); vertical-align: 2px; }
 @media (max-width: 900px) {
   .layout { flex-direction: column; }
   .side { width: 100%; position: static; max-height: none; }

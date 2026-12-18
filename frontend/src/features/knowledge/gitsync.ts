@@ -21,6 +21,14 @@ export function runBadge(status: string): { label: string; cls: string } {
   return { label: t('还没同步过'), cls: 'empty' }
 }
 
+/** 这次同步还没做完（排队中或同步中） */
+export const isBusy = (status: string) => status === 'queued' || status === 'running'
+
+/** 来源现在的状态徽章：正在同步就是“排队中 / 同步中”，否则是上次同步的结果 */
+export function sourceBadge(src: KBGitSource): { label: string; cls: string } {
+  return src.running ? runBadge(src.running.status) : runBadge(src.last_status)
+}
+
 export const triggerText = (run: KBGitRun) =>
   ({ schedule: t('定时'), catchup: t('补跑'), manual: run.triggered_by ? t('手动（{by}）', { by: run.triggered_by }) : t('手动') })[run.trigger] ?? run.trigger
 
@@ -53,6 +61,13 @@ export function scheduleText(s: KBGitSchedule): string {
   if (s.every === 'manual') return t('只手动同步')
   if (s.every === 'week') return t('每周{days} {time}', { days: (s.weekdays ?? []).map((d) => weekdayNames()[d - 1]).join(t('、')), time: s.time ?? '' })
   return t('每天 {time}', { time: s.time ?? '' })
+}
+
+/** 下次什么时候自动同步（按浏览器的本地时间显示） */
+export function nextRunText(src: KBGitSource): string {
+  if (src.schedule.every === 'manual') return t('不自动同步')
+  if (!src.enabled) return t('定时同步已停用')
+  return src.next_run_at ? t('下次 {time}', { time: timeText(src.next_run_at) }) : t('下次时间待定')
 }
 
 /** 来源的一行说明：分支 · 目录 · 同步时间 · 上次同步 */
