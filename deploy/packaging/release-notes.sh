@@ -37,7 +37,7 @@ footer() {
     echo '```'
     echo
   fi
-  echo "SimpleOps Agent 在 [zed123-hub/simpleops-agent](https://github.com/zed123-hub/simpleops-agent/releases) 发布，两边用同一个版本号；接在一起用时请装同一个版本。"
+  echo "SimpleOps Agent 在 [zed123-hub/simpleops-agent](https://github.com/zed123-hub/simpleops-agent/releases) 发布，两边的版本号从 v1.0.0-rc.5 起分开走，Agent 的更新说明里写明每个 Agent 版本配哪个知识库版本。"
 }
 
 for title in "$version" "${version%%-*}" "未发布"; do

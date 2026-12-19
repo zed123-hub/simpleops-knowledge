@@ -27,7 +27,7 @@
 - Agent 的每个环境默认查平台上同 ID 的环境库，加上项目通用库。ID 不一样（例如 Agent 叫 `prod`、平台叫 `production`）时，在 Agent 左边栏的“知识库”页里改对应。
 - 角色选“只读”也能查资料，但故障复盘草稿、开发资料发布不了。
 - 同一台机器上先装好 Agent、再第一次装平台，并且安装时就接好了数据库，安装命令会自动做前两步（见[安装、升级与备份](install-upgrade.md)）。
-- 两边请装同一个版本（版本号一起走）。
+- 两边的版本号从 v1.0.0-rc.5 起分开走，装 Agent 的[更新说明](https://github.com/zed123-hub/simpleops-agent/blob/main/CHANGELOG.md)里写的配套版本（例如 Agent v1.0.0-rc.9 配知识库平台 v1.0.0-rc.5）。
 - 在 Agent“设定 › 知识库”里点“断开”，之后 Agent 回答问题不再查这个平台；平台里的资料不受影响。
 
 Agent 那边能用到哪些功能、每个环境查哪个库怎么改，见 SimpleOps Agent 使用手册的[知识库](https://github.com/zed123-hub/simpleops-agent/blob/main/docs/manual/zh/knowledge.md)一页。

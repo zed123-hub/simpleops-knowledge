@@ -43,7 +43,7 @@ Word、Excel、PDF、PPT、draw.io、Visio、图片都能导入，检索结果�
 
 ### 安装
 
-> **现在只有预发布版本 v1.0.0-rc.4。** 正式版 v1.0.0 发布之前，下面命令里的 `latest/download` 要换成 `download/v1.0.0-rc.4`。
+> **现在只有预发布版本 v1.0.0-rc.5。** 正式版 v1.0.0 发布之前，下面命令里的 `latest/download` 要换成 `download/v1.0.0-rc.5`。从 rc.5 起版本号和 SimpleOps Agent 分开走，Agent 的[更新说明](https://github.com/zed123-hub/simpleops-agent/blob/main/CHANGELOG.md)里写明每个 Agent 版本配哪个知识库版本（现在是 Agent v1.0.0-rc.9 配知识库 v1.0.0-rc.5）。
 
 RHEL、Rocky、AlmaLinux、openEuler 等：
 
@@ -62,7 +62,7 @@ sudo simpleops-knowledge-setup
 
 `simpleops-knowledge-setup` 不提问，启动服务后打印出网址。ARM 服务器把文件名里的 `amd64` 换成 `arm64`；其他发行版用 `.tar.gz`，解压后运行 `sudo bash deploy/install.sh`。
 
-用浏览器打开打印出来的网址（默认是 `http://服务器地址:18900`），用默认管理员 `SimpleOps` / `SimpleOps` 登录，第一页“连接数据库”填好地址、测试、保存，程序重启后再登录一次就能上传资料了。要接到 SimpleOps Agent，见[接入 SimpleOps Agent 和别的工具](docs/manual/zh/connect.md)。
+用浏览器打开打印出来的网址（默认是 `http://<服务器地址>:18900`），用默认管理员 `SimpleOps` / `SimpleOps` 登录，第一页“连接数据库”填好地址、测试、保存，程序重启后再登录一次就能上传资料了。要接到 SimpleOps Agent，见[接入 SimpleOps Agent 和别的工具](docs/manual/zh/connect.md)。
 
 > 默认密码是公开的。试用可以不改，放到真实环境之前请先在左下角头像菜单里改掉。其他注意事项见 [SECURITY.md](SECURITY.md)。
 
