@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/zed123-hub/simpleops-knowledge/internal/background"
 )
 
 // Job 是一条任务。
@@ -186,7 +188,7 @@ func (e permanentError) Unwrap() error { return e.err }
 func Permanent(err error) error { return permanentError{err} }
 
 // Worker 在后台不停地取任务、执行。一个 Worker 一次只执行一个任务：
-// 演示虚拟机资源有限，故障调查、建索引都一个一个来。需要并行时多建几个 Worker。
+// 默认按小机器来，故障调查、建索引都一个一个来。需要并行时多建几个 Worker。
 type Worker struct {
 	Name     string             // 日志里显示的名字，例如“故障调查”
 	Queue    Queue              // 从哪个队列取
@@ -219,7 +221,8 @@ func (w *Worker) Start(ctx context.Context) {
 	}
 	workerID := LocalWorkerPrefix() + w.Name
 
-	go func() {
+	// 登记成后台工作：服务停止时等手上这个任务收好尾（例如把运行记录记成中断）再关数据库。
+	background.Go(ctx, "后台处理器："+w.Name, func() {
 		for {
 			// 有任务就一直做，做完了再等。
 			for ctx.Err() == nil && w.runOne(ctx, kinds, workerID) {
@@ -231,7 +234,7 @@ func (w *Worker) Start(ctx context.Context) {
 			case <-time.After(w.Poll):
 			}
 		}
-	}()
+	})
 }
 
 // runOne 取一个任务并执行，返回是否取到了任务。
@@ -252,15 +255,20 @@ func (w *Worker) runOne(ctx context.Context, kinds []string, workerID string) bo
 		return false
 	}
 	done := context.WithoutCancel(ctx)
+	var markErr error
 	switch {
 	case err == nil:
-		w.Queue.Complete(done, job.ID)
+		markErr = w.Queue.Complete(done, job.ID)
 	case errors.As(err, new(permanentError)):
 		log.Printf("后台任务 #%d（%s）失败，不再重试：%v", job.ID, job.Kind, err)
-		w.Queue.Abandon(done, job.ID, err)
+		markErr = w.Queue.Abandon(done, job.ID, err)
 	default:
 		log.Printf("后台任务 #%d（%s）第 %d 次失败：%v", job.ID, job.Kind, job.Attempts, err)
-		w.Queue.Fail(done, job.ID, err)
+		markErr = w.Queue.Fail(done, job.ID, err)
+	}
+	// 结果没写进库时，任务还是“执行中”，租约到期后会被再执行一次：留下记录，重复执行时查得到原因。
+	if markErr != nil {
+		log.Printf("后台任务 #%d（%s）的结果没写进数据库，租约到期后可能会再执行一次：%v", job.ID, job.Kind, markErr)
 	}
 	return true
 }

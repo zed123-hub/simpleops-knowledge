@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/zed123-hub/simpleops-knowledge/internal/storage"
@@ -57,6 +58,24 @@ func TestChangedMigrationIsDetected(t *testing.T) {
 	}
 	if _, err := storage.Migrate(ctx, db); err == nil {
 		t.Fatal("脚本被改过时迁移应该报错")
+	}
+}
+
+// 迁移记录读不全时停下：漏读的脚本会被当成没执行过，再执行一遍。
+func TestUnreadableMigrationRecordStops(t *testing.T) {
+	db := storagetest.Open(t)
+	ctx := context.Background()
+	// 迁移记录里有一行读不出来（校验和是空值）。
+	for _, sql := range []string{
+		`ALTER TABLE schema_migrations ALTER COLUMN checksum DROP NOT NULL`,
+		`UPDATE schema_migrations SET checksum = NULL WHERE version = 1`,
+	} {
+		if err := db.Gorm.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := storage.Migrate(ctx, db); err == nil || !strings.Contains(err.Error(), "读取迁移记录失败") {
+		t.Fatalf("读不全迁移记录时应停下并说明，不能当成没执行过再执行一遍：%v", err)
 	}
 }
 

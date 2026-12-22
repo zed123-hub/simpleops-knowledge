@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 524" width="1240" height="524" role="img" aria-label="SimpleOps Knowledge: documents come from uploads, Git repositories and SimpleOps Agent; they are parsed with their exact locations, kept in one library per environment plus a common library, and served through hybrid search to the web interface, SimpleOps Agent and any MCP client." font-family="-apple-system,'Segoe UI','Noto Sans','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',Helvetica,Arial,sans-serif"><title>SimpleOps Knowledge: documents come from uploads, Git repositories and SimpleOps Agent; they are parsed with their exact locations, kept in one library per environment plus a common library, and served through hybrid search to the web interface, SimpleOps Agent and any MCP client.</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#5b6878"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#5b6878"/></marker></defs><rect width="1240" height="524" rx="16" fill="#ffffff"/>
+<text x="24" y="44" font-size="13" fill="#5b6878" font-weight="600" text-anchor="start">Where documents come from</text>
+<rect x="24" y="58" width="270" height="82" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="40" y="85.0" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">Upload</text>
+<text x="40" y="104.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">Word, Excel, PowerPoint, PDF, draw.io,</text>
+<text x="40" y="123.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">Visio, images, Markdown, code</text>
+<rect x="24" y="154" width="270" height="82" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="40" y="181.0" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">Git repository</text>
+<text x="40" y="200.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">A folder follows a directory</text>
+<text x="40" y="219.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">in GitHub, GitLab or Gitea</text>
+<rect x="24" y="250" width="270" height="62" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="40" y="276.5" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">SimpleOps Agent</text>
+<text x="40" y="295.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">Post-mortem drafts, design documents</text>
+<rect x="350" y="24" width="540" height="370" rx="14" fill="#f5f7fa" stroke="#2f6fb5" stroke-width="1.6"/>
+<text x="372" y="54" font-size="18" fill="#1b2533" font-weight="700" text-anchor="start">SimpleOps Knowledge</text>
+<text x="868" y="54" font-size="13" fill="#5b6878" font-weight="400" text-anchor="end">one binary, your server</text>
+<rect x="372" y="74" width="496" height="82" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="620.0" y="100" font-size="15" fill="#1b2533" font-weight="600" text-anchor="middle">Import</text>
+<text x="620.0" y="122" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">Text with page, sheet, line and heading</text>
+<text x="620.0" y="141" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">secrets masked · a new version on every change</text>
+<text x="620.0" y="184" font-size="12.5" fill="#5b6878" font-weight="400" text-anchor="middle">Libraries: a search in one environment sees only its own library and the common one</text>
+<rect x="372.0" y="198" width="154" height="62" rx="10" fill="#e9f1fa" stroke="#2f6fb5" stroke-width="1.2"/>
+<text x="449.0" y="224.5" font-size="15" fill="#2f6fb5" font-weight="600" text-anchor="middle">Production</text>
+<text x="449.0" y="243.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">environment library</text>
+<rect x="543.0" y="198" width="154" height="62" rx="10" fill="#e9f1fa" stroke="#2f6fb5" stroke-width="1.2"/>
+<text x="620.0" y="224.5" font-size="15" fill="#2f6fb5" font-weight="600" text-anchor="middle">Staging</text>
+<text x="620.0" y="243.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">environment library</text>
+<rect x="714.0" y="198" width="154" height="62" rx="10" fill="#e9f1fa" stroke="#2f6fb5" stroke-width="1.2"/>
+<text x="791.0" y="224.5" font-size="15" fill="#2f6fb5" font-weight="600" text-anchor="middle">Common</text>
+<text x="791.0" y="243.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">for all environments</text>
+<rect x="372" y="290" width="496" height="82" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="620.0" y="316" font-size="15" fill="#1b2533" font-weight="600" text-anchor="middle">Search</text>
+<text x="620.0" y="338" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">Keyword and vector search, merged, then reranked</text>
+<text x="620.0" y="357" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">results carry version, location and review status</text>
+<text x="946" y="44" font-size="13" fill="#5b6878" font-weight="600" text-anchor="start">Who uses them</text>
+<rect x="946" y="58" width="270" height="62" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="962" y="84.5" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">Web interface</text>
+<text x="962" y="103.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">Read, edit and review documents</text>
+<rect x="946" y="134" width="270" height="62" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="962" y="160.5" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">SimpleOps Agent</text>
+<text x="962" y="179.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">Cites documents in its investigations</text>
+<rect x="946" y="210" width="270" height="82" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="962" y="237.0" font-size="15" fill="#1b2533" font-weight="600" text-anchor="start">Any MCP client</text>
+<text x="962" y="256.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">search and fetch, with a token that can</text>
+<text x="962" y="275.0" font-size="13" fill="#5b6878" font-weight="400" text-anchor="start">be limited to selected projects</text>
+<rect x="350" y="436" width="262" height="64" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="481.0" y="463.5" font-size="15" fill="#1b2533" font-weight="600" text-anchor="middle">PostgreSQL with pgvector</text>
+<text x="481.0" y="482.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">documents, originals, versions, index</text>
+<rect x="628" y="436" width="262" height="64" rx="10" fill="#ffffff" stroke="#d5dbe3" stroke-width="1.2"/>
+<text x="759.0" y="463.5" font-size="15" fill="#1b2533" font-weight="600" text-anchor="middle">Models (optional)</text>
+<text x="759.0" y="482.5" font-size="13" fill="#5b6878" font-weight="400" text-anchor="middle">embedding, reranking, vision</text>
+<path d="M294 200 H343" fill="none" stroke="#5b6878" stroke-width="1.6" marker-end="url(#a)" />
+<path d="M890 200 H939" fill="none" stroke="#5b6878" stroke-width="1.6" marker-end="url(#a)" />
+<path d="M481 400 V429" fill="none" stroke="#5b6878" stroke-width="1.6" marker-end="url(#a)" marker-start='url(#b)'/>
+<path d="M759 400 V429" fill="none" stroke="#5b6878" stroke-width="1.6" marker-end="url(#a)" marker-start='url(#b)'/>
+</svg>

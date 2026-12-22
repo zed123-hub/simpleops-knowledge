@@ -45,7 +45,21 @@ type ServerConfig struct {
 	// PublicURL 是用户浏览器打开网页的地址：MCP 检索结果里的原文地址、Agent 侧栏“知识库”跳过去的地址都用它，
 	// 例如 https://kb.example.com。不填时结果里给相对地址。
 	PublicURL string `yaml:"public_url"`
+	// TLS 填了证书和私钥就直接用 HTTPS 提供网页和接口。别的机器要连（不是只监听本机）时最好走 HTTPS：
+	// 要么填这里，要么放在做 HTTPS 的反向代理（Nginx、Caddy、负载均衡）后面。
+	TLS TLSConfig `yaml:"tls"`
 }
+
+// TLSConfig 是 HTTPS 证书。两项都填才生效，只填一项启动时报错。
+type TLSConfig struct {
+	// CertFile 是证书文件（PEM，含中间证书），例如 /etc/simpleops-knowledge/tls/server.crt。
+	CertFile string `yaml:"cert_file"`
+	// KeyFile 是私钥文件（PEM），只有运行账号能读。
+	KeyFile string `yaml:"key_file"`
+}
+
+// Enabled 表示配了证书，走 HTTPS。
+func (t TLSConfig) Enabled() bool { return t.CertFile != "" && t.KeyFile != "" }
 
 // DatabaseConfig 是数据库设置。数据库只支持 PostgreSQL（需要 pgvector 扩展），
 // 设计见 docs/design/12-RAG知识库与数据库设计.md。
@@ -116,6 +130,10 @@ func (c *Config) validate() error {
 		if !validProxy(p) {
 			return fmt.Errorf("server.trusted_proxies 里的 %q 不是 IP 也不是网段（例如 127.0.0.1、10.0.0.0/24）", p)
 		}
+	}
+
+	if (c.Server.TLS.CertFile == "") != (c.Server.TLS.KeyFile == "") {
+		return fmt.Errorf("server.tls 的 cert_file 和 key_file 要一起填（只填了一项）")
 	}
 
 	// 下面这些引用是可选的，填了才校验写法。

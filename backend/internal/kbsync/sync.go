@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/zed123-hub/simpleops-knowledge/internal/background"
 	"github.com/zed123-hub/simpleops-knowledge/internal/docparse"
 	"github.com/zed123-hub/simpleops-knowledge/internal/jobs"
 	"github.com/zed123-hub/simpleops-knowledge/internal/rag"
@@ -311,7 +312,7 @@ func (s *Service) Start(ctx context.Context) {
 		return
 	}
 	s.worker.Start(ctx)
-	go func() {
+	background.Go(ctx, "知识库同步定时", func() {
 		s.tick(ctx)
 		ticker := time.NewTicker(s.cfg.Tick)
 		defer ticker.Stop()
@@ -323,7 +324,7 @@ func (s *Service) Start(ctx context.Context) {
 				s.tick(ctx)
 			}
 		}
-	}()
+	})
 }
 
 func (s *Service) tick(ctx context.Context) {

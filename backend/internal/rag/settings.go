@@ -54,7 +54,7 @@ var embeddingProviders = []ProviderPreset{
 	// 本地开源模型（2026-12 按各项目官方文档整理）：地址是服务装在 SimpleOps 同一台机器时的默认地址。
 	{ID: "ollama", Name: "Ollama", BaseURL: "http://127.0.0.1:11434/v1",
 		Model: "bge-m3", Dims: 1024, BatchSize: 10, Local: true,
-		Note: "先执行 ollama pull bge-m3；用 CPU 也能跑，约需 1.5GB 内存（演示虚拟机放不下）"},
+		Note: "先执行 ollama pull bge-m3；用 CPU 也能跑，约需 1.5GB 内存"},
 	{ID: "vllm", Name: "vLLM", BaseURL: "http://127.0.0.1:8000/v1",
 		Model: "BAAI/bge-m3", Dims: 1024, BatchSize: 32, Local: true,
 		Note: "用 vllm serve BAAI/bge-m3 单独起一个服务（向量模型和对话模型不能是同一个进程），端口别和对话模型冲突"},

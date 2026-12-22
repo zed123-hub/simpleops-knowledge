@@ -1,0 +1,90 @@
+# golangci-lint 的设置（v2 格式）。CI 的“代码检查”一步用它，本机在 backend 目录运行：
+#
+#   golangci-lint run ./...
+#
+# 版本和 .github/workflows/ci.yml 里写的一致（见那里的 GOLANGCI_LINT_VERSION），新版本可能多出规则。
+# 开的检查和 SimpleOps Agent 仓库一样，例外按这个仓库的代码写。
+version: "2"
+
+run:
+  # 检查测试代码：测试里的问题也会让测试本身不可靠。
+  tests: true
+
+linters:
+  # standard = errcheck（返回的错误没处理）、govet、ineffassign（赋了值没用）、staticcheck、unused（没用到的代码）。
+  default: standard
+  enable:
+    - gosec # 安全检查：命令注入、SQL 拼接、弱加密、文件权限等
+
+  settings:
+    staticcheck:
+      # 关掉的几条都是“注释和报错文字的英文写法”规则，这里的注释和报错是中文。
+      # QF 开头的是“可以写得更简洁”的改写建议（编辑器里的快速修复），不算问题，也关掉。
+      checks: ["all", "-ST1000", "-ST1003", "-ST1005", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF*"]
+    gosec:
+      excludes:
+        - G104 # “错误没处理”：errcheck 已经查了，不重复报
+
+  exclusions:
+    # 某条排除规则一条问题都没匹配到时提示一下（存量改完了，就该删掉那一行）。
+    warn-unused: true
+    presets:
+      # 关闭文件、写日志/输出、删临时文件这类失败了也没法处理的调用，不要求检查返回的错误（golangci-lint 的通行做法）。
+      - std-error-handling
+      # gosec 里误报最多的三条：用变量启动程序（G204）、用变量打开文件（G304）、unsafe（G103）。
+      # Git 同步要按登记的地址运行 git、按配置读文件；仓库地址和分支的写法在 kbsync 里校验（有测试）。
+      - common-false-positives
+
+    rules:
+      # ---- 测试和测试辅助代码不跑安全检查：里面是假的密码、临时目录、自签证书 ----
+      - path: _test\.go
+        linters: [gosec]
+      - path: internal/vision/testimage\.go
+        linters: [gosec]
+      # 开发用的小工具（生成第三方许可清单等），不进安装包。
+      - path: internal/tools/
+        linters: [gosec]
+
+      # ---- 看过、按设计如此的地方（每条写明原因）----
+      # 接数据库、更换数据库地址后原地重启自己：执行的是本程序（os.Executable），参数原样带上。
+      - path: cmd/simpleops-knowledge/main\.go
+        linters: [gosec]
+        text: "G702"
+      # 误报：表里有 password 这样的键（接口说明表），不是写死的密码。
+      - path: internal/httpapi/middleware\.go
+        linters: [gosec]
+        text: "G101"
+      # 压缩包里写的“解压后大小”只用来提前拒绝；真正读的时候还有 LimitReader 按上限截住，假的大小绕不过去。
+      - path: internal/docparse/ooxml\.go
+        linters: [gosec]
+        text: "G115"
+      # “项目和库”文件和它的备份是 0640：服务账号的组要能读（安装脚本这样设计）；里面只有项目和环境的名字，没有凭据。
+      # 备份文件名是程序按时间生成的，目录来自配置，不是外部输入（G703 误报）。
+      - path: internal/(inventory/editor|kbapp/kbapp)\.go
+        linters: [gosec]
+        text: "G306|G703"
+
+      # ---- 存量：接入这项检查之前就有的（改完一处就删掉对应的行）----
+      # 都是低风险：测试代码里准备数据时没检查返回的错误，以及几处失败了也只影响显示的调用。
+      # 新写的文件不在这个名单里，照样要过检查。
+      - path: internal/(access/access|dbsetup/dbsetup|dbswitch/dbswitch|docparse/diagram|docparse/docparse|httpapi/contract|httpapi/knowledge_file|httpapi/knowledge_path|httpapi/trusted_proxy|jobs/jobs|kbmcp/server|rag/libraries|rag/pure|rag/rag|storage/create_database|storage/storage)_test\.go
+        linters: [errcheck]
+      - path: internal/storage/storagetest/storagetest\.go
+        linters: [errcheck]
+      - path: internal/access/users\.go
+        linters: [errcheck]
+        text: "bcrypt.CompareHashAndPassword"
+      - path: internal/dbswitch/(audit|probe)\.go
+        linters: [errcheck]
+        text: "MarkLogged|Scan"
+      - path: internal/httpapi/(knowledge_router|setup_router)\.go
+        linters: [errcheck]
+        text: "SetTrustedProxies"
+      - path: internal/storage/info\.go
+        linters: [errcheck]
+        text: "Scan"
+
+issues:
+  # 一次报全，不截断（默认每种只报 50 条、同一条只报 3 次）。
+  max-issues-per-linter: 0
+  max-same-issues: 0

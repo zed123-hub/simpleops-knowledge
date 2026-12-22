@@ -148,6 +148,23 @@ func TestKnowledgeFileEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
 		t.Fatalf("文字类原件应该按纯文字给出：%d %v", rec.Code, rec.Header())
 	}
+
+	// 恢复旧版本得到的新版本，正文是从打过码的文字来的、自己没有打码记录，原件却还是那一份：只读角色照样不能看。
+	// 在线编辑 PDF、Office 文件时原件沿用，同一个道理（见 rag 的 TestMaskedOriginalStaysMarked）。
+	secretDoc := fmt.Sprintf("/api/v1/knowledge/documents/%v", ids["密码.md"])
+	if code, out := callAs(t, router, root, http.MethodPut, secretDoc+"/content", `{"content":"# 连接\n\n改成从保险库取。\n"}`); code != http.StatusOK {
+		t.Fatalf("在线编辑失败：%d %v", code, out)
+	}
+	code, restored := callAs(t, router, root, http.MethodPost, secretDoc+"/versions/1/restore", "")
+	if code != http.StatusOK {
+		t.Fatalf("恢复旧版本失败：%d %v", code, restored)
+	}
+	if code, out := callAs(t, router, viewer, http.MethodGet, secretDoc+"/versions/3/file", ""); code != http.StatusForbidden {
+		t.Fatalf("恢复出来的版本，只读角色也不应看到含敏感信息的原件：%d %v", code, out)
+	}
+	if code, out := callAs(t, router, viewer, http.MethodGet, secretDoc+"/versions/3/file/info", ""); code != http.StatusForbidden {
+		t.Fatalf("恢复出来的版本，原件信息也一样：%d %v", code, out)
+	}
 	if code, _ := callAs(t, router, root, http.MethodGet, secretPath+"/sheet", ""); code != http.StatusBadRequest {
 		t.Fatalf("不是 Excel 时按工作表查看应该 400，实际 %d", code)
 	}

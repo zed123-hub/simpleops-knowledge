@@ -28,7 +28,7 @@ type VersionFile struct {
 	Kind       string `json:"kind"`
 	MIME       string `json:"mime"`
 	Size       int64  `json:"size"`
-	// Masked 是文字版里打码的处数。原件没有打码，大于 0 时原件里有敏感信息的原文。
+	// Masked 是这个原件的文字版里打码的处数（用同一个原件的版本都算）。原件没有打码，大于 0 时原件里有敏感信息的原文。
 	Masked int `json:"masked"`
 }
 
@@ -39,7 +39,7 @@ func (s *Service) GetVersionFile(ctx context.Context, docID uint, versionNo int)
 		return nil, err
 	}
 	var v Version
-	err = s.db.WithContext(ctx).Select("id", "version_no", "source_name", "file_sha256", "file_kind", "file_size", "sensitive").
+	err = s.db.WithContext(ctx).Select("id", "version_no", "source_name", "file_sha256", "file_kind", "file_size").
 		Where("document_id = ? AND version_no = ?", docID, versionNo).First(&v).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrVersionNotFound
@@ -61,12 +61,31 @@ func (s *Service) GetVersionFile(ctx context.Context, docID uint, versionNo int)
 		DocumentID: doc.ID, Title: doc.Title, VersionNo: v.VersionNo, SourceName: v.SourceName,
 		SHA256: info.SHA256, Kind: info.Kind, MIME: info.MIME, Size: info.Size,
 	}
-	for _, c := range v.Sensitive {
-		if c.Masked {
-			out.Masked += c.Count
-		}
+	if out.Masked, err = s.maskedInFile(ctx, docID, *v.FileSHA256); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+// maskedInFile 返回这个原件的文字版里打过几处码。同一篇文档里用同一个原件的版本都要看：
+// 在线编辑、恢复旧版本得到的新版本，正文是从打过码的文字来的，自己没有打码记录，但原件还是那一份、里面仍有原文。
+func (s *Service) maskedInFile(ctx context.Context, docID uint, sum string) (int, error) {
+	var versions []Version
+	if err := s.db.WithContext(ctx).Select("id", "sensitive").
+		Where("document_id = ? AND file_sha256 = ?", docID, sum).Find(&versions).Error; err != nil {
+		return 0, err
+	}
+	most := 0
+	for _, v := range versions {
+		n := 0
+		for _, c := range v.Sensitive {
+			if c.Masked {
+				n += c.Count
+			}
+		}
+		most = max(most, n)
+	}
+	return most, nil
 }
 
 // WriteFile 把原件内容一块一块地写给 w（不整个读进内存）。

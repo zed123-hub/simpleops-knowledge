@@ -80,7 +80,7 @@ export function indexBadge(doc: Pick<KBDocument, 'index_status' | 'index_error' 
         hint: t('向量没算成，暂时只能用关键词检索到；后台会自动重试') + (doc.index_error ? t('。原因：{error}', { error: doc.index_error }) : ''),
       }
   }
-  if (!v) return { label: t('只有关键词'), cls: 'empty', hint: t('没有配置向量模型，只用关键词检索。管理员可以在“设定 › 知识库”配置向量模型') }
+  if (!v) return { label: t('只有关键词'), cls: 'empty', hint: t('没有配置向量模型，只用关键词检索。管理员可以在“设定 › 模型”配置向量模型') }
   if (v.embedded < v.total) {
     return { label: t('向量 {embedded}/{total}', { embedded: v.embedded, total: v.total }), cls: 'warn', hint: t('还有 {n} 段没有向量（向量模型可能刚切换），后台会补算', { n: v.total - v.embedded }) }
   }

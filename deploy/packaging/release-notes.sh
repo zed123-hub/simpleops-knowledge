@@ -29,7 +29,7 @@ footer() {
   echo "---"
   echo
   if [[ "$tag" == *-* ]]; then
-    echo "**这是预发布版本。** README 里的安装命令装的是最新的正式版本；要试这个版本，把下载地址里的 \`latest/download\` 换成 \`download/$tag\`，例如："
+    echo "**这是预发布版本。** 装这个版本的命令："
     echo
     echo '```bash'
     echo "sudo dnf install -y https://github.com/$repo/releases/download/$tag/simpleops-knowledge-linux-amd64.rpm"

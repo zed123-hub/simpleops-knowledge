@@ -1,6 +1,6 @@
 # SimpleOps Knowledge 使用手册（写法说明）
 
-这个目录是知识库平台的官方使用手册，给用户在 GitHub 上看，安装包里也带一份（`/usr/share/simpleops-knowledge/docs/manual`）。板块和名字按页面上的写。
+这个目录是知识库平台的官方使用手册，给用户在 GitHub 上看，安装包里也带一份（rpm、deb 装在 `/usr/share/simpleops-knowledge/docs/manual`，tar 包在解压目录的 `docs/manual`）。板块和名字按页面上的写。
 
 ## 目录结构
 

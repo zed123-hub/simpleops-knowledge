@@ -149,6 +149,100 @@ func TestUploadOfficeAndCode(t *testing.T) {
 	}
 }
 
+// 打过码的原件：在线编辑、恢复旧版本得到的新版本自己没有打码记录，但用的还是那份没打码的原件，
+// 必须继续标着，不然只读角色就能下载到原文。换成别的文件以后，按新文件自己的来，不受旧文件影响。
+func TestMaskedOriginalStaysMarked(t *testing.T) {
+	e := newTestEnv(t)
+	upload := func(data []byte) UploadItem {
+		t.Helper()
+		res, err := e.svc.Upload(e.ctx, UploadRequest{Library: Library{ProjectID: "demo"},
+			Files: []UploadedFile{{Name: "值班手册.pdf", Data: data}}, Sensitive: SensitiveMask, By: "张三"})
+		if err != nil || res.Items[0].DocumentID == 0 {
+			t.Fatalf("上传失败：%+v %v", res, err)
+		}
+		return res.Items[0]
+	}
+	masked := func(docID uint, no int) int {
+		t.Helper()
+		f, err := e.svc.GetVersionFile(e.ctx, docID, no)
+		if err != nil {
+			t.Fatalf("第 %d 版的原件：%v", no, err)
+		}
+		return f.Masked
+	}
+	id := upload(readFixture(t, "handbook.pdf")).DocumentID
+	want := masked(id, 1)
+	if want == 0 {
+		t.Fatal("handbook.pdf 里有手机号，第 1 版应该打过码")
+	}
+	first, err := e.svc.GetDocument(e.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited, err := e.svc.SaveContent(e.ctx, id, ContentInput{Content: first.Version.Content + "\n补充一行。\n", By: "张三"})
+	if err != nil || edited.Version.VersionNo != 2 {
+		t.Fatalf("在线编辑：%+v %v", edited, err)
+	}
+	restored, err := e.svc.RestoreVersion(e.ctx, id, 1, "张三")
+	if err != nil || restored.Version.VersionNo != 3 {
+		t.Fatalf("恢复第 1 版：%+v %v", restored, err)
+	}
+	for _, no := range []int{1, 2, 3} {
+		if got := masked(id, no); got != want {
+			t.Errorf("第 %d 版用的还是那份原件，应该写明有 %d 处没打码的内容，实际 %d", no, want, got)
+		}
+	}
+
+	// 换成一份没有敏感信息的文件：新版本能看，旧版本照旧不行。
+	clean := append(readFixture(t, "handbook.pdf"), []byte("\n% 另一份文件\n")...)
+	other := upload(clean)
+	if other.DocumentID != id {
+		t.Fatalf("同名文件应该存成同一篇文档的新版本：%+v", other)
+	}
+	if err := e.svc.db.Exec(`UPDATE kb_versions SET sensitive = '[]' WHERE document_id = ? AND version_no = 4`, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := masked(id, 4); got != 0 {
+		t.Errorf("换成别的文件后不该受旧文件影响，实际 %d", got)
+	}
+	if got := masked(id, 3); got != want {
+		t.Errorf("旧版本仍然应该标着，实际 %d", got)
+	}
+}
+
+// 重新解析时打不打码，看上传这份原件时的选择：打过码的，后来在线编辑选了“仍然保存原文”（说的是他加的那行），
+// 重新解析也不能把原件里的手机号还原出来；上传时就选保存原文的，照旧保留。
+func TestReparseFollowsUploadChoice(t *testing.T) {
+	const phone = "13800000000" // handbook.pdf 里写的
+	for _, choice := range []string{SensitiveMask, SensitiveKeep} {
+		t.Run(choice, func(t *testing.T) {
+			e := newTestEnv(t)
+			res, err := e.svc.Upload(e.ctx, UploadRequest{Library: Library{ProjectID: "demo"},
+				Files: []UploadedFile{{Name: "值班手册.pdf", Data: readFixture(t, "handbook.pdf")}}, Sensitive: choice, By: "张三"})
+			if err != nil || res.Items[0].DocumentID == 0 {
+				t.Fatalf("上传失败：%+v %v", res, err)
+			}
+			id, keep := res.Items[0].DocumentID, choice == SensitiveKeep
+			first, err := e.svc.GetDocument(e.ctx, id)
+			if err != nil || strings.Contains(first.Version.Content, phone) != keep {
+				t.Fatalf("第 1 版应按选择处理：%+v %v", first.Version, err)
+			}
+			if _, err := e.svc.SaveContent(e.ctx, id, ContentInput{
+				Content: first.Version.Content + "\n值班电话 13912345678\n", Sensitive: SensitiveKeep, By: "张三",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := e.svc.Reparse(e.ctx, id, "张三"); err != nil || !r.Saved {
+				t.Fatalf("重新解析：%+v %v", r, err)
+			}
+			again, err := e.svc.GetVersion(e.ctx, id, 3)
+			if err != nil || strings.Contains(again.Content, phone) != keep {
+				t.Fatalf("重新解析应和上传时的选择一样：%q %v", again.Content, err)
+			}
+		})
+	}
+}
+
 func TestUploadZipWithOffice(t *testing.T) {
 	e := newTestEnv(t)
 	zipData := buildZip(t, map[string]string{

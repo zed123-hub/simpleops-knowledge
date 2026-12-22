@@ -1,8 +1,12 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
+	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -127,3 +131,34 @@ func TestWorkerRunsHandlers(t *testing.T) {
 		t.Fatalf("不必重试的失败和 panic 都应标记失败，实际 %d 个", failed)
 	}
 }
+
+// 任务做完了、结果却没写进库（例如数据库断了一下）：要在日志里留下记录。
+// 这时任务还是“执行中”，租约到期会再执行一次，没有这条日志就查不出为什么重复。
+func TestUnsavedResultIsLogged(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	for _, result := range []error{nil, errors.New("模型没有回应"), Permanent(errors.New("对象已删除"))} {
+		logs.Reset()
+		w := &Worker{Name: "测试", Queue: brokenQueue{}, Handlers: map[string]Handler{
+			"demo": func(context.Context, *Job) error { return result },
+		}}
+		w.runOne(context.Background(), []string{"demo"}, "w1")
+		if !strings.Contains(logs.String(), "没写进数据库") || !strings.Contains(logs.String(), "数据库断了") {
+			t.Errorf("任务结果是 %v 时应记下没写进库的原因，日志：%s", result, logs.String())
+		}
+	}
+}
+
+// brokenQueue 能取到任务，但结果写不进库。
+type brokenQueue struct{}
+
+var errBroken = errors.New("数据库断了")
+
+func (brokenQueue) Enqueue(context.Context, string, any, ...Option) error { return errBroken }
+func (brokenQueue) Claim(context.Context, []string, string) (*Job, error) {
+	return &Job{ID: 7, Kind: "demo", Attempts: 1}, nil
+}
+func (brokenQueue) Complete(context.Context, int64) error       { return errBroken }
+func (brokenQueue) Fail(context.Context, int64, error) error    { return errBroken }
+func (brokenQueue) Abandon(context.Context, int64, error) error { return errBroken }

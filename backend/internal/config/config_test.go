@@ -107,3 +107,20 @@ func TestTrustedProxiesValidation(t *testing.T) {
 		}
 	}
 }
+
+// server.tls：默认不开；证书和私钥要一起填，只填一项启动时就报错。
+func TestTLSValidation(t *testing.T) {
+	cfg, err := load(t, dbSection)
+	if err != nil || cfg.Server.TLS.Enabled() {
+		t.Fatalf("默认不开 HTTPS：%v", err)
+	}
+	for _, half := range []string{"cert_file: /etc/x.crt", "key_file: /etc/x.key"} {
+		if _, err := load(t, dbSection+"server:\n  tls:\n    "+half+"\n"); err == nil {
+			t.Errorf("只填 %s 应该报错", half)
+		}
+	}
+	cfg, err = load(t, dbSection+"server:\n  tls:\n    cert_file: /etc/x.crt\n    key_file: /etc/x.key\n")
+	if err != nil || !cfg.Server.TLS.Enabled() {
+		t.Fatalf("两项都填应开 HTTPS：%v", err)
+	}
+}

@@ -256,6 +256,9 @@ func (h *Handlers) createKBDocument(c *gin.Context) {
 // uploadKBDocuments POST /knowledge/upload（multipart：files 多个文件或 zip、project_id、environment 或 common=true（放进哪个库）、
 // folder_id、sensitive、owner、paths 整个文件夹上传时每个文件的相对路径，和 files 一一对应）
 func (h *Handlers) uploadKBDocuments(c *gin.Context) {
+	if !parseUpload(c) {
+		return
+	}
 	lib, ok := h.libraryForWrite(c, c.PostForm("project_id"), c.PostForm("environment"), c.PostForm("common") == "true")
 	if !ok {
 		return
@@ -268,11 +271,7 @@ func (h *Handlers) uploadKBDocuments(c *gin.Context) {
 	if h.rejectSyncedTarget(c, folderID) {
 		return
 	}
-	form, err := c.MultipartForm()
-	if err != nil {
-		errorJSON(c, http.StatusBadRequest, "请选择要上传的文件")
-		return
-	}
+	form := c.Request.MultipartForm
 	headers := append(form.File["files"], form.File["file"]...)
 	// paths 和 files 按顺序一一对应（浏览器会把文件名里的目录去掉，所以相对路径单独传）；没传或数量对不上时都按单个文件处理。
 	paths := form.Value["paths"]
@@ -699,6 +698,12 @@ func (h *Handlers) citationStatus(c *gin.Context) {
 	if err != nil {
 		knowledgeError(c, err)
 		return
+	}
+	// 令牌限定了项目时，别的项目的文档按“不存在”回答，不告诉它标题和版本。
+	for i, st := range states {
+		if !principalOf(c).AllowsProject(st.ProjectID) {
+			states[i] = rag.CitationState{DocumentID: st.DocumentID, Deleted: true}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"documents": states})
 }

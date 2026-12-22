@@ -94,6 +94,9 @@ install -d -m 750 -o "$SERVICE_USER" -g "$SERVICE_USER" "$DATA_DIR"
 
 PORT="$(grep -E '^ *listen:' "$CONFIG" | head -n1 | sed -E 's/.*:([0-9]+)".*/\1/')"
 PORT="${PORT:-18900}"
+# config.yaml 里配了 server.tls 时程序直接提供 HTTPS。本机探测不校验证书：证书是给域名签的，不会写 127.0.0.1。
+LOCAL_BASE="http://127.0.0.1:$PORT"
+grep -qE '^ +cert_file: *"?[^" #]' "$CONFIG" && LOCAL_BASE="https://127.0.0.1:$PORT"
 local_ip() {
   if command -v ip >/dev/null 2>&1; then
     ip -4 -o addr show scope global 2>/dev/null |
@@ -150,7 +153,7 @@ systemctl restart simpleops-knowledge
 ok=false
 # 第一次启动要建库、建表，数据库在别的机器上时也要多等一会儿。
 for _ in $(seq 1 90); do
-  if curl -fsS "http://127.0.0.1:$PORT/healthz" 2>/dev/null | grep -q simpleops-knowledge; then ok=true; break; fi
+  if curl -fsSk "$LOCAL_BASE/healthz" 2>/dev/null | grep -q simpleops-knowledge; then ok=true; break; fi
   sleep 1
 done
 if ! $ok; then
@@ -160,7 +163,7 @@ if ! $ok; then
 fi
 # 还没接数据库时健康检查会带 "setup":true（只有网页上的“连接数据库”那一页能用）。
 SETUP_MODE=false
-curl -fsS "http://127.0.0.1:$PORT/healthz" 2>/dev/null | grep -q '"setup":true' && SETUP_MODE=true
+curl -fsSk "$LOCAL_BASE/healthz" 2>/dev/null | grep -q '"setup":true' && SETUP_MODE=true
 say "服务已启动：systemctl status simpleops-knowledge"
 
 # 第一次安装、本机装了 SimpleOps Agent、它的配置里还没有 knowledge 段时：建一个“运维”令牌，把 Agent 接到这个知识库平台。

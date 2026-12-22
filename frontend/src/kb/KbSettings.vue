@@ -28,7 +28,7 @@ const items: { id: KbSection; label: string; icon: string; hint: string; visible
   { id: 'tokens', label: t('接口令牌'), icon: 'key', hint: t('给 SimpleOps Agent、别的 Agent 或工具用'), visible: () => isAdmin.value },
   { id: 'usage', label: t('用量'), icon: 'chart', hint: t('各模型的 token 输入 / 输出') },
   { id: 'users', label: t('用户管理'), icon: 'users', hint: t('账号和角色（只有根账号）'), visible: () => isRoot.value },
-  { id: 'database', label: t('数据库'), icon: 'database', hint: t('版本、表结构、备份'), visible: () => isAdmin.value },
+  { id: 'database', label: t('数据库'), icon: 'database', hint: t('版本、表结构、更换地址'), visible: () => isAdmin.value },
   { id: 'audit', label: t('操作日志'), icon: 'edit', hint: t('谁在什么时候改了什么'), visible: () => isAdmin.value },
 ]
 const visible = computed(() => items.filter((i) => !i.visible || i.visible()))

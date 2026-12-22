@@ -81,6 +81,17 @@ func TestTokenLimitedToProjects(t *testing.T) {
 			t.Errorf("%s %s：想要 %d，得到 %d %v", c.method, c.path, c.want, code, out)
 		}
 	}
+	// 按编号查引用状态：别的项目的文档按“不存在”回答，不能漏出标题。
+	citation := func(token string) map[string]any {
+		_, out := callAs(t, router, token, http.MethodPost, "/api/v1/knowledge/citations", fmt.Sprintf(`{"document_ids":[%v]}`, demoDoc))
+		return out["documents"].([]any)[0].(map[string]any)
+	}
+	if st := citation(shop); st["title"] != "" || st["environment"] != "" || st["deleted"] != true {
+		t.Errorf("限定 shop 的令牌不该查到 demo 文档的标题：%v", st)
+	}
+	if st := citation(all); st["title"] != "demo 手册" || st["deleted"] != false {
+		t.Errorf("不限的令牌应该照常查到：%v", st)
+	}
 	if code, out := callAs(t, router, all, http.MethodGet, fmt.Sprintf("/api/v1/knowledge/documents/%v", demoDoc), ""); code != http.StatusOK {
 		t.Fatalf("不限的令牌应该能看 demo 的文档：%d %v", code, out)
 	}

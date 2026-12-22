@@ -7,6 +7,10 @@ server:
   # 本机监听可以不配令牌（网页仍要账号登录）；监听别的地址时必须配。
   # access_token_ref: "env:SIMPLEOPS_KNOWLEDGE_TOKEN"
   public_url: "http://127.0.0.1:18900"
+  # 直接用 HTTPS 时填证书和私钥（PEM，两项要一起填）。
+  # tls:
+  #   cert_file: "./data-knowledge/tls/server.crt"
+  #   key_file: "./data-knowledge/tls/server.key"
 
 database:
   mode: "external"

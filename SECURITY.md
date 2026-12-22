@@ -4,6 +4,8 @@
 
 ## 报告漏洞
 
+> **In English:** please do not describe vulnerabilities in public issues. Use **Security › Report a vulnerability** in this repository to send a private report with the affected version, the steps to reproduce and the impact you expect. You will normally get an answer within 7 days. Fixes are provided for the latest release only.
+
 请不要在公开的 Issue 里描述漏洞细节。
 
 到仓库的 **Security › Report a vulnerability** 提交一份私密报告（GitHub 的私密漏洞报告功能），写清楚：
@@ -24,8 +26,8 @@
 
 ## 正式使用前必须知道的三件事
 
-1. **先改根账号密码。** 安装后有一个根账号 `SimpleOps`，默认密码也是 `SimpleOps`。这个默认密码是公开的。为了方便试用，系统不强制你修改，但放到真实环境之前请先在头像菜单里改掉。根账号还是初始密码时，不能在网页上更换数据库地址。
-2. **程序自己只提供 HTTP。** 默认监听所有网卡的 18900 端口，密码、会话令牌和接口令牌在网络上是明文。跨网段或经过不可信网络访问时，请放在 nginx、Caddy 这类反向代理后面启用 HTTPS（见使用手册“安装、升级与备份 › 配 HTTPS”）。
+1. **先改根账号密码。** 安装后有一个根账号 `SimpleOps`，默认密码也是 `SimpleOps`。这个默认密码是公开的。为了方便试用，系统不强制你修改，但放到真实环境之前请先在头像菜单里改掉。根账号还是初始密码时，不能在网页上更换数据库地址；别的电脑能访问的，启动日志也会提醒。
+2. **装好后默认是 HTTP。** 默认监听所有网卡的 18900 端口，密码、会话令牌和接口令牌在网络上是明文。跨网段或经过不可信网络访问时，请在 `config.yaml` 的 `server.tls` 填证书直接用 HTTPS，或者放在 nginx、Caddy 这类反向代理后面（见使用手册“安装、升级与备份 › 配 HTTPS”）。
 3. **配了模型就会把内容发给模型厂商。** 向量模型、重排模型拿到的是文档片段和检索的问题，图片理解模型拿到的是图片。要让数据完全不出内网，请接本地模型，或者不配模型（只用关键词检索）。
 
 ## 部署建议
@@ -34,9 +36,8 @@
 - 一人一个账号，按需要给“只读 / 运维 / 管理员”角色。
 - 给 Agent 的令牌用“运维”，给别的工具的用“只读”；几套 Agent 共用一个平台时，每个令牌只勾它自己的项目。
 - 定期看“设定 › 操作日志”：所有修改类操作都有记录（谁、什么时候、做了什么、来源地址），经令牌的写入记成“令牌：名字”。
-- 数据库的备份和访问控制由你们负责；安装时给的连接串存在只有 root 能改、服务账号能读的文件里。
+- 数据库的备份和访问控制由你们负责；网页上填的连接串加密存在数据目录里，自动化部署时给的存在只有 root 能改、服务账号能读的文件里。
 
 ## 已知的限制
 
-- 程序没有内置 HTTPS。
 - 会话令牌存在浏览器的本地存储里。请不要在公用电脑上保持登录。

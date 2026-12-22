@@ -368,12 +368,9 @@ func (s *Service) saveDescribed(ctx context.Context, doc *Document, v *Version, 
 	if err != nil {
 		return fmt.Errorf("重新解析原件失败：%w", err)
 	}
-	// 敏感信息：上一版是用户选了“仍然保存原文”的，照旧保留；否则打码（识别出的文字也要查）。
-	mode := SensitiveMask
-	for _, c := range v.Sensitive {
-		if !c.Masked && c.Count > 0 {
-			mode = SensitiveKeep
-		}
+	mode, err := s.reparseSensitive(ctx, doc.ID, *v.FileSHA256)
+	if err != nil {
+		return err
 	}
 	_, err = s.SaveContent(ctx, doc.ID, ContentInput{
 		Content: parsed.Content, SourceName: v.SourceName, Note: fmt.Sprintf("图片理解：识别了 %d 张图片", recognized),
@@ -382,6 +379,29 @@ func (s *Service) saveDescribed(ctx context.Context, doc *Document, v *Version, 
 		Format: parsed.Format, Language: parsed.Language, BaseVersionID: &p.VersionID,
 	})
 	return err
+}
+
+// reparseSensitive 决定按原件重新解析出的正文怎么处理敏感信息：上传这份原件时用户选了“仍然保存原文”的，照旧保留；否则打码。
+// 要看这份原件的各个版本，不能只看最新一版：在线编辑时选“仍然保存原文”，说的是他改的那段文字，不是原件里打过码的内容。
+func (s *Service) reparseSensitive(ctx context.Context, docID uint, sum string) (string, error) {
+	var versions []Version
+	if err := s.db.WithContext(ctx).Select("id", "parsed", "sensitive").
+		Where("document_id = ? AND file_sha256 = ?", docID, sum).Find(&versions).Error; err != nil {
+		return "", err
+	}
+	mode := SensitiveMask
+	for _, v := range versions {
+		for _, c := range v.Sensitive {
+			switch {
+			case c.Count == 0:
+			case c.Masked:
+				return SensitiveMask, nil
+			case v.Parsed:
+				mode = SensitiveKeep
+			}
+		}
+	}
+	return mode, nil
 }
 
 // ReparseResult 是“重新解析”的结果。
@@ -403,7 +423,7 @@ func (s *Service) Reparse(ctx context.Context, docID uint, by string) (*ReparseR
 		return nil, ErrNoFile
 	}
 	var v Version
-	if err := s.db.WithContext(ctx).Select("id", "source_name", "file_sha256", "file_kind", "file_size", "sensitive").
+	if err := s.db.WithContext(ctx).Select("id", "source_name", "file_sha256", "file_kind", "file_size").
 		First(&v, *latest).Error; err != nil {
 		return nil, err
 	}
@@ -436,11 +456,9 @@ func (s *Service) Reparse(ctx context.Context, docID uint, by string) (*ReparseR
 		}
 		return &ReparseResult{ImagesPending: parsed.ImagesPending}, nil
 	}
-	mode := SensitiveMask
-	for _, c := range v.Sensitive {
-		if !c.Masked && c.Count > 0 {
-			mode = SensitiveKeep
-		}
+	mode, err := s.reparseSensitive(ctx, doc.ID, *v.FileSHA256)
+	if err != nil {
+		return nil, err
 	}
 	saved, err := s.SaveContent(ctx, doc.ID, ContentInput{
 		Content: parsed.Content, SourceName: v.SourceName, Note: "按原件重新解析", Sensitive: mode, By: by,

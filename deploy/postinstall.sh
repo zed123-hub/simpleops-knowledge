@@ -13,7 +13,7 @@ if [ -f /etc/simpleops-knowledge/config.yaml ]; then
 else
   cat <<'TIP'
 
-SimpleOps Knowledge（知识库平台）的程序已经装好，还差一步设置（选数据库、启动服务）：
+SimpleOps Knowledge（知识库平台）的程序已经装好，还差一步设置（启动服务，打印网址）：
 
     sudo simpleops-knowledge-setup
 

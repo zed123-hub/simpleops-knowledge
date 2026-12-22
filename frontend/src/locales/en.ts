@@ -371,7 +371,7 @@ const en: Record<string, string> = {
   "只有关键词": "Keywords only",
   "向量没算成，暂时只能用关键词检索到；后台会自动重试": "Vectors couldn't be computed, so for now it's found by keywords only; this is retried automatically",
   "。原因：{error}": ". Reason: {error}",
-  "没有配置向量模型，只用关键词检索。管理员可以在“设定 › 知识库”配置向量模型": "No embedding model is configured, so only keyword search is used. Admins can configure one under “Settings › Knowledge base”",
+  "没有配置向量模型，只用关键词检索。管理员可以在“设定 › 模型”配置向量模型": "No embedding model is configured, so only keyword search is used. Admins can configure one under “Settings › Models”",
   "向量 {embedded}/{total}": "Vectors {embedded}/{total}",
   "还有 {n} 段没有向量（向量模型可能刚切换），后台会补算": "{n} {n:chunk has|chunks have} no vectors yet (the embedding model may have just changed); they'll be computed in the background",
   "{total} 段都已用 {model} 算好向量，按关键词和语义都能检索到": "All {total} chunks have vectors from {model}; searchable by keywords and meaning",
@@ -1039,7 +1039,7 @@ const en: Record<string, string> = {
   "还没有项目和环境，请管理员在“项目和库”里新建。": "No projects or environments yet. Ask an admin to create one under Projects & libraries.",
   "向量、重排、图片理解模型和各自的 API Key": "Embedding, rerank and vision models and their API keys",
   "给 SimpleOps Agent、别的 Agent 或工具用": "For SimpleOps Agent, other agents or tools",
-  "版本、表结构、备份": "Version, schema, backups",
+  "版本、表结构、更换地址": "Version, schema, changing the address",
   "默认环境": "Default environment",
   "ID 只能用英文、数字和 . _ -，以英文或数字开头": "IDs may only use letters, digits and . _ -, starting with a letter or digit",
   "已新建项目": "Project created",
@@ -1099,7 +1099,7 @@ const fromServer: Record<string, string> = {
   "演示模型": "Demo model",
   // 本地开源模型（rag/settings.go、rag/vision.go）
   "llama.cpp（llama-server）": "llama.cpp (llama-server)",
-  "先执行 ollama pull bge-m3；用 CPU 也能跑，约需 1.5GB 内存（演示虚拟机放不下）": "Run ollama pull bge-m3 first; it runs on CPU too and needs about 1.5 GB of memory (more than the demo VM has)",
+  "先执行 ollama pull bge-m3；用 CPU 也能跑，约需 1.5GB 内存": "Run ollama pull bge-m3 first; it runs on CPU too and needs about 1.5 GB of memory",
   "用 vllm serve BAAI/bge-m3 单独起一个服务（向量模型和对话模型不能是同一个进程），端口别和对话模型冲突": "Run a separate server with vllm serve BAAI/bge-m3 (embedding and chat models can't share a process), on a port that doesn't clash with the chat model",
   "模型名填启动 embedding 模型时的 Model UID": "Use the Model UID from when you launched the embedding model",
   "在 LM Studio 里加载一个 embedding 模型，模型名点“获取模型列表”或照抄 LM Studio 里的名字；维度按模型返回的为准": "Load an embedding model in LM Studio and copy its name from LM Studio; dimensions follow what the model returns",
@@ -1107,11 +1107,20 @@ const fromServer: Record<string, string> = {
   "用 vllm serve BAAI/bge-reranker-v2-m3 单独起一个服务": "Run a separate server with vllm serve BAAI/bge-reranker-v2-m3",
   "模型名填启动 rerank 模型时的 Model UID": "Use the Model UID from when you launched the rerank model",
   "用重排模型的 GGUF 单独启动 llama-server，加 --reranking": "Start a separate llama-server with the rerank model's GGUF and --reranking",
-  "先执行 ollama pull qwen3-vl:8b；需要约 8GB 显存或内存（演示虚拟机放不下）": "Run ollama pull qwen3-vl:8b first; needs about 8 GB of VRAM or RAM (more than the demo VM has)",
+  "先执行 ollama pull qwen3-vl:8b；需要约 8GB 显存或内存": "Run ollama pull qwen3-vl:8b first; needs about 8 GB of VRAM or RAM",
   "模型名填启动时的模型（或 --served-model-name）": "Use the model it was started with (or --served-model-name)",
   "加载一个能看图的模型（模型列表里类型是 vlm），模型名照抄 LM Studio 里的名字": "Load a model that can read images (type vlm in the model list) and copy its name from LM Studio",
   "启动时除了模型还要用 --mmproj 指定视觉投影文件，否则不能看图": "Besides the model, start it with --mmproj pointing to the vision projector file, or it can't read images",
   "本地的 {name}（{host}）": "local {name} ({host})",
+  // 检索测试与评估的说明（rag/search.go、rag/eval.go）
+  "混合": "Hybrid",
+  "混合 + 重排": "Hybrid + rerank",
+  "没有配置向量模型": "No embedding model configured",
+  "没有配置重排模型": "No rerank model configured",
+  "没有配置向量模型，只用了关键词检索": "No embedding model configured, keyword search only",
+  "没有配置重排模型，用的是融合排序的结果": "No rerank model configured, results in merged order",
+  "向量检索失败（{error}），只用了关键词检索": "Vector search failed ({error}), keyword search only",
+  "重排失败（{error}），用的是融合排序的结果": "Reranking failed ({error}), results in merged order",
 }
 
 export default { ...fromServer, ...en }

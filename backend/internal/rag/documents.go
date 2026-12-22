@@ -192,6 +192,7 @@ type CitationState struct {
 	CurrentVersionNo int    `json:"current_version_no"`
 	Deleted          bool   `json:"deleted"`
 	Environment      string `json:"environment"` // 现在所在的库：环境 ID，空表示通用库
+	ProjectID        string `json:"-"`           // 接口用它核对限定了项目的令牌，不返回
 }
 
 // CreateDocument 新建一篇文档（上传或在页面上新建）。
@@ -688,19 +689,21 @@ func (s *Service) CitationStatus(ctx context.Context, ids []uint) ([]CitationSta
 	var rows []struct {
 		ID          uint
 		Title       string
+		ProjectID   string
 		Environment string
 		VersionNo   *int
 		DeletedAt   *time.Time
 	}
 	if err := s.db.WithContext(ctx).Raw(`
-		SELECT d.id, d.title, d.environment, v.version_no, d.deleted_at
+		SELECT d.id, d.title, d.project_id, d.environment, v.version_no, d.deleted_at
 		FROM kb_documents d LEFT JOIN kb_versions v ON v.id = d.current_version_id
 		WHERE d.id IN ?`, ids).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	found := map[uint]CitationState{}
 	for _, r := range rows {
-		state := CitationState{DocumentID: r.ID, Title: r.Title, Deleted: r.DeletedAt != nil, Environment: r.Environment}
+		state := CitationState{DocumentID: r.ID, Title: r.Title, Deleted: r.DeletedAt != nil,
+			Environment: r.Environment, ProjectID: r.ProjectID}
 		if r.VersionNo != nil {
 			state.CurrentVersionNo = *r.VersionNo
 		}

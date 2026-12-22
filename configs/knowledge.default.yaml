@@ -12,6 +12,11 @@ server:
   public_url: "http://127.0.0.1:18900"
   # 前面放了反向代理时，填代理的 IP 或网段，才认它转发的用户真实地址（X-Forwarded-For）。
   # trusted_proxies: ["127.0.0.1"]
+  # 别的电脑要访问时最好走 HTTPS：填证书和私钥直接用 HTTPS（两项一起填），或者放在做 HTTPS 的反向代理后面、
+  # listen 改成 127.0.0.1:18900。不然登录密码和接口令牌在网络上是明文（启动日志会提醒）。
+  # tls:
+  #   cert_file: "/etc/simpleops-knowledge/tls/server.crt"
+  #   key_file: "/etc/simpleops-knowledge/tls/server.key"
 
 database:
   # 程序和数据库是分开的：安装时不碰数据库。装好后用浏览器打开网页，用默认管理员登录，第一页“连接数据库”

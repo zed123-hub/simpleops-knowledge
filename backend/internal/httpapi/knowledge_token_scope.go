@@ -37,7 +37,7 @@ var tokenScopedRoutes = map[string]string{
 	"POST /api/v1/knowledge/integration/documents":               "body", // integrationLibrary 里核对
 	"POST /api/v1/knowledge/integration/folders":                 "body",
 	"POST /api/v1/knowledge/integration/incident-drafts":         "body",
-	"POST /api/v1/knowledge/citations":                           "", // 只回答文档还在不在、有没有新版本
+	"POST /api/v1/knowledge/citations":                           "", // 别的项目的文档按“不存在”回答（citationStatus）
 }
 
 // guardTokenProjects 是限定了项目的令牌的门。

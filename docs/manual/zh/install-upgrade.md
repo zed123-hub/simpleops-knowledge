@@ -30,7 +30,17 @@ CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector 要超级用户启用一次
 
 任选一种。装好后照上面建账号（在本机用 `sudo -u postgres psql` 进去执行），程序里填主机 `127.0.0.1`、端口 `5432`。
 
-- RHEL、Rocky、AlmaLinux 9（PostgreSQL 官方仓库）：
+- RHEL、Rocky、AlmaLinux 8～10（系统自带的软件源）。命令最少，云服务器通常走云厂商的镜像，国内也快：
+
+  ```bash
+  sudo dnf module install -y postgresql:16/server   # 10 没有模块，改成 sudo dnf install -y postgresql-server
+  sudo dnf install -y pgvector                      # 8 的软件源里没有这个包：整段改用下面的 PostgreSQL 官方仓库
+  sudo postgresql-setup --initdb
+  sudo sed -i -E 's/^(host\s+all\s+all\s+\S+\s+)\S+$/\1scram-sha-256/' /var/lib/pgsql/data/pg_hba.conf   # 默认是 ident，用密码连不上
+  sudo systemctl enable --now postgresql
+  ```
+
+- RHEL、Rocky、AlmaLinux 9（PostgreSQL 官方仓库；8 把下面地址里的 `EL-9` 换成 `EL-8`）：
 
   ```bash
   sudo dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm
@@ -57,7 +67,7 @@ CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector 要超级用户启用一次
   sudo docker exec -it postgres psql -U postgres     # 进去建账号
   ```
 
-测试连接时如果报 `ident` 或 `peer` 认证失败，把 `pg_hba.conf` 里 `127.0.0.1/32` 那一行的认证方式改成 `scram-sha-256`，再 `sudo systemctl reload postgresql-17`（Debian/Ubuntu 是 `postgresql`）。
+测试连接时如果报 `ident` 或 `peer` 认证失败，把 `pg_hba.conf` 里 `127.0.0.1/32` 那一行的认证方式改成 `scram-sha-256`，再 `sudo systemctl reload postgresql-17`（系统自带的软件源和 Debian、Ubuntu 是 `postgresql`）。
 
 ## 安装
 
@@ -99,25 +109,104 @@ sudo SIMPLEOPS_KNOWLEDGE_DB_URL='postgres://simpleops_kb:密码@db01.example.com
 | 内容 | 位置 |
 | --- | --- |
 | 程序 | `/usr/bin/simpleops-knowledge`、`/usr/bin/simpleops-knowledge-setup` |
-| 脚本、配置模板、这份手册的副本 | `/usr/share/simpleops-knowledge/` |
+| 脚本、配置模板 | `/usr/share/simpleops-knowledge/`（rpm、deb 还有这份手册的副本 `docs/manual`；tar 包的手册在解压目录里） |
 | 服务配置、安装令牌、安装时给的数据库地址 | `/etc/simpleops-knowledge/`（`config.yaml`、`knowledge.env`、`credentials/db_url`） |
 | 本机数据（项目和库的登记、加密密钥、网页上接的数据库地址、Git 只读令牌） | `/var/lib/simpleops-knowledge/`（`libraries.json`、`secret.key`、`database.json`、`credentials/`） |
 
 文档、原件、版本、向量都在数据库里。服务用专门的系统账号 `simpleops-knowledge` 运行，不用 root。
 
+### 用命令一次装完
+
+已经按上面在本机装好 PostgreSQL（Docker、Podman 装的不适用，脚本要用本机的 `postgres` 账号）、把安装包下载到了 `/root`，想不打开网页就接好数据库，可以用下面的脚本（RHEL 系；Debian、Ubuntu 把 `dnf` 换成 `apt`、`.rpm` 换成 `.deb`）。已经在网页上接过数据库的不要用：脚本会给数据库账号换新密码，网页上存的旧密码就连不上了。数据库密码随机生成，只写进知识库平台的配置，中途出错改好后可以重跑：
+
+```bash
+sudo tee /root/simpleops-knowledge-install.sh >/dev/null <<'EOF'
+set -e; cd /
+sql() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
+PW=$(tr -dc A-Za-z0-9 </dev/urandom | head -c 24)
+[ -n "$(sql -c "SELECT 1 FROM pg_roles WHERE rolname='simpleops_kb'")" ] || sql -c "CREATE ROLE simpleops_kb LOGIN"
+[ -n "$(sql -c "SELECT 1 FROM pg_database WHERE datname='simpleops_knowledge'")" ] || sql -c "CREATE DATABASE simpleops_knowledge OWNER simpleops_kb ENCODING 'UTF8' TEMPLATE template0"
+sql -c "ALTER ROLE simpleops_kb PASSWORD '$PW'"
+sql -d simpleops_knowledge -c "CREATE EXTENSION IF NOT EXISTS vector"
+dnf install -y /root/simpleops-knowledge-linux-amd64.rpm
+SIMPLEOPS_KNOWLEDGE_DB_URL="postgres://simpleops_kb:${PW}@127.0.0.1:5432/simpleops_knowledge?sslmode=disable" PUBLIC_URL=http://127.0.0.1:18900 simpleops-knowledge-setup
+EOF
+sudo bash /root/simpleops-knowledge-install.sh
+```
+
+请像这样写成脚本文件再运行，不要把命令一行一行贴进终端：换了窗口，变量里的密码就没有了，数据库里的密码和配置里的会对不上。`PUBLIC_URL` 是浏览器打开它的地址，按实际情况改。同一台机器上已经装好 Agent、它还没接知识库时，第一次这样装会自动把 Agent 接上。
+
+### 装在有公网地址的云服务器上
+
+安装命令打印的是云服务器的内网地址，在你的电脑上打不开。**不要直接对公网开放端口**：默认密码是公开的，HTTP 又是明文，拿到管理员账号的人能改设定、读资料。两种做法选一种：
+
+**SSH 隧道**（一个人用，最省事）：让知识库平台只听本机。在 `/etc/simpleops-knowledge/config.yaml` 的 `server` 下面只改这两行，别的行留着不动（删掉 `access_token_ref` 的话，网页就不用登录了）：
+
+```yaml
+server:
+  listen: "127.0.0.1:18900"
+  public_url: "http://127.0.0.1:18900"
+```
+
+`sudo systemctl restart simpleops-knowledge` 之后，在你的电脑上开一条隧道，窗口不要关，再打开 `http://127.0.0.1:18900`：
+
+```bash
+ssh -L 18900:127.0.0.1:18900 <用户>@<服务器公网地址>
+```
+
+**直接用公网地址打开**（几个人用，或者要用手机看）：先通过隧道登录，改掉默认密码；再按下面的[配 HTTPS](#配-https)配好证书；最后在云厂商的防火墙或安全组里放行 HTTPS 的端口，来源只填你们自己的公网地址，不要留空或填 `0.0.0.0/0`。你的公网地址变了以后会打不开，回控制台更新来源就行。
+
 ## 网络受限时安装
 
 国内网络、或者装在不能上外网的内网时，安装过程里要联网的只有下载安装包（GitHub）。程序本身启动、升级都不联网，数据库也是你们自己准备的。
 
-- **安装包下载慢或下不了**：在能访问 GitHub 的电脑上从 Releases 页面下载，拷到服务器上再装，例如 `sudo dnf install ./simpleops-knowledge-linux-amd64.rpm`。每个版本都附了 `checksums.txt`，拷过去后可以用 `sha256sum -c checksums.txt --ignore-missing` 核对。
+**安装包下载慢**：内地服务器直连 GitHub 能通，但往往很慢，实测一个 27 MB 的安装包下载了 11 分钟。用能接着下的方式下载，断了重新运行同一条命令；已经下完时再运行会报 416，不是出错：
+
+```bash
+V=v1.0.0-rc.7     # 换成要装的版本
+curl -fL -C - -O https://github.com/zed123-hub/simpleops-knowledge/releases/download/$V/simpleops-knowledge-linux-amd64.rpm
+curl -fLO https://github.com/zed123-hub/simpleops-knowledge/releases/download/$V/checksums.txt
+sha256sum -c checksums.txt --ignore-missing      # 要看到 OK
+sudo dnf install -y ./simpleops-knowledge-linux-amd64.rpm
+```
+
+**或者在自己的电脑上下载再传过去**（服务器不能上外网时也用这个办法）：从 Releases 页面下载安装包和 `checksums.txt`，用 `scp` 传到服务器，核对、安装的命令同上：
+
+```bash
+scp simpleops-knowledge-linux-amd64.rpm checksums.txt <用户>@<服务器地址>:
+```
+
+**其他要联网的地方**：
+
 - **模型**：向量模型、重排模型、图片理解模型都是可选的。完全不出内网时接本地部署的模型（Ollama、vLLM 等提供 OpenAI 兼容接口的），或者不配，只用关键词检索。
 - **Git 同步**：只访问你们填的 Git 仓库地址，内网的 GitLab、Gitea 照样能用。
 
 ## 配 HTTPS
 
-知识库平台自己只提供 HTTP。要用 HTTPS（域名、证书），放在 Nginx 或 Caddy 后面：
+别的电脑要访问时最好走 HTTPS，否则登录密码、会话令牌和接口令牌在网络上是明文，同一网络里的人都能看到。对外监听又是明文 HTTP 时，启动日志会提醒。两种做法选一种。
 
-**1. 让平台只听本机**，并告诉它浏览器用的地址。改 `/etc/simpleops-knowledge/config.yaml`：
+### 直接给知识库平台配证书
+
+把证书和私钥放到服务器上，在 `/etc/simpleops-knowledge/config.yaml` 里填上，平台自己提供 HTTPS：
+
+```yaml
+server:
+  listen: "0.0.0.0:18900"
+  public_url: "https://kb.example.com:18900"   # Agent 里的“打开知识库平台”、答复来源的链接用它
+  tls:
+    cert_file: "/etc/simpleops-knowledge/tls/server.crt"   # PEM，含中间证书
+    key_file: "/etc/simpleops-knowledge/tls/server.key"    # PEM
+```
+
+私钥只让服务账号能读：`sudo chown root:simpleops-knowledge server.key && sudo chmod 640 server.key`。两项要一起填，只填一项服务会拒绝启动。改完 `sudo systemctl restart simpleops-knowledge`，用 `https://<服务器地址>:18900` 打开。
+
+配了证书后原来的 `http://` 地址就不能用了：到 Agent“设定 › 知识库”把平台地址换成 `https://` 的，点“测试连接”再保存。证书是你们自己签的时，要先让 Agent 那台机器信任签发它的 CA（例如放进 `/etc/pki/ca-trust/source/anchors/` 再 `sudo update-ca-trust`，Ubuntu / Debian 是 `/usr/local/share/ca-certificates/` 和 `sudo update-ca-certificates`），再重启 Agent。
+
+### 放在反向代理后面
+
+已经有 Nginx、Caddy，或者要用 443 端口和自动续期的证书，就放在它们后面：
+
+**1. 让平台只听本机**，并告诉它浏览器用的地址。在 `/etc/simpleops-knowledge/config.yaml` 的 `server` 下面改或加上这几行，别的行留着不动（删掉 `access_token_ref` 的话，网页就不用登录了）：
 
 ```yaml
 server:
@@ -243,6 +332,6 @@ sudo bash /usr/share/simpleops-knowledge/deploy/reset-root-password.sh
 ## 卸载
 
 - rpm / deb：`sudo dnf remove simpleops-knowledge` 或 `sudo apt remove simpleops-knowledge`。会停掉服务、删掉程序；配置和数据目录留着。
-- tar 包：`sudo bash /usr/share/simpleops-knowledge/deploy/uninstall.sh`。加 `--purge` 会连配置、令牌和本机的数据目录一起删。
+- tar 包：`sudo bash /usr/share/simpleops-knowledge/deploy/uninstall.sh`。加 `--purge` 会连配置、令牌、本机的数据目录和系统账号 `simpleops-knowledge` 一起删；同一台机器上安装时自动给 Agent 接上用的令牌文件也会删，Agent 那边要重新填令牌或断开。
 
 卸载不会连到数据库删东西：库 `simpleops_knowledge` 留着，不要了由数据库管理员删（`DROP DATABASE simpleops_knowledge;`）。接着它的 SimpleOps Agent 请在“设定 › 知识库”里点“断开”。

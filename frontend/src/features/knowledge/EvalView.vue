@@ -8,7 +8,7 @@
   通用库标签下只查通用库，评估题也只算通用库的。
 -->
 <script setup lang="ts">
-import { dateLocale, t } from '../../shared/i18n'
+import { dateLocale, t, tb } from '../../shared/i18n'
 import HelpTip from '../../shared/ui/HelpTip.vue'
 import { kbMetaHelp } from './help'
 import { computed, ref, watch } from 'vue'
@@ -177,7 +177,7 @@ function rankText(caseId: number, mode: string): string {
       </div>
       <template v-if="result">
         <p class="small muted">
-          {{ t('实际方式：{v}', { v: modeLabel(result.mode) }) }}<template v-for="n in result.notes ?? []" :key="n"> · {{ n }}</template>
+          {{ t('实际方式：{v}', { v: modeLabel(result.mode) }) }}<template v-for="n in result.notes ?? []" :key="n"> · {{ tb(n) }}</template>
         </p>
         <ol v-if="result.hits?.length" class="hits">
           <li v-for="hit in result.hits" :key="hit.chunk_id" class="card hit">
@@ -214,10 +214,10 @@ function rankText(caseId: number, mode: string): string {
           <thead><tr><th>{{ t('检索方式') }}</th><th>{{ t('命中率') }}</th><th>MRR</th><th>{{ t('说明') }}</th></tr></thead>
           <tbody>
             <tr v-for="m in report.modes" :key="m.mode" :class="{ muted: !m.available }">
-              <td>{{ m.label }}</td>
+              <td>{{ tb(m.label) }}</td>
               <td>{{ m.available ? percent(m.hit_rate) : '—' }}</td>
               <td>{{ m.available ? m.mrr.toFixed(2) : '—' }}</td>
-              <td class="small">{{ m.note }}</td>
+              <td class="small">{{ tb(m.note) }}</td>
             </tr>
           </tbody>
         </table>
@@ -229,7 +229,7 @@ function rankText(caseId: number, mode: string): string {
             <tr>
               <th>{{ t('问题') }}</th>
               <th>{{ t('应该检索到') }}</th>
-              <th v-for="m in report?.modes.filter((x) => x.available) ?? []" :key="m.mode" :title="m.label">{{ m.label }}</th>
+              <th v-for="m in report?.modes.filter((x) => x.available) ?? []" :key="m.mode" :title="tb(m.label)">{{ tb(m.label) }}</th>
               <th></th>
             </tr>
           </thead>

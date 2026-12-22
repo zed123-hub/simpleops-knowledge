@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/zed123-hub/simpleops-knowledge/internal/access"
+	"github.com/zed123-hub/simpleops-knowledge/internal/background"
 	"github.com/zed123-hub/simpleops-knowledge/internal/config"
 	"github.com/zed123-hub/simpleops-knowledge/internal/credstore"
 	"github.com/zed123-hub/simpleops-knowledge/internal/dbswitch"
@@ -223,21 +224,28 @@ func newApp(ctx context.Context, configPath string) (_ *App, err error) {
 	switcher.Addr = start.Addr
 	dbswitch.RecordResult(ctx, accessService, start)
 	log.Printf("项目和库：%s（%d 个项目）", libPath, len(inv.Projects()))
+	warnPlainHTTP(cfg)
+	warnDefaultPassword(ctx, cfg, accessService)
 	return &App{
 		cfg: cfg, db: db, knowledge: knowledgeService, gitSync: gitSync, kbWorker: kbWorker, visionWorker: visionWorker,
 		restart: restart,
-		server:  &http.Server{Addr: cfg.Server.Listen, Handler: router, ReadHeaderTimeout: 10 * time.Second},
+		server:  newHTTPServer(cfg, router),
 	}, nil
 }
 
 // Run 启动服务，直到 ctx 被取消。更换数据库地址时（a.restart 关闭）同样停好服务，然后返回 ErrRestart。
+//
+// 停止的顺序（background 包的说明里有原因）：先关监听不再接新请求 → 通知后台工作停下、收尾 →
+// 等它们退出（最多 shutdownWait）→ 最后关数据库。
 func (a *App) Run(parent context.Context) error {
 	if a.setup {
 		return a.runSetup(parent)
 	}
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
 	defer a.db.Close()
+	// 后台工作的登记簿放进服务的 context：用 background.Go 启动的 goroutine 都会登记，停服务时等它们。
+	var working background.Group
+	ctx, cancel := context.WithCancel(background.WithGroup(parent, &working))
+	defer cancel()
 	a.kbWorker.Start(ctx)
 	a.visionWorker.Start(ctx)
 	a.gitSync.Start(ctx)
@@ -246,12 +254,14 @@ func (a *App) Run(parent context.Context) error {
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("SimpleOps Knowledge %s 已启动，监听 %s（MCP：/mcp）", Version, a.cfg.Server.Listen)
-		errCh <- a.server.ListenAndServe()
+		log.Printf("SimpleOps Knowledge %s 已启动，监听 %s（%s，MCP：/mcp）", Version, a.cfg.Server.Listen, scheme(a.cfg))
+		errCh <- serve(a.cfg, a.server)
 	}()
 	restarting := false
 	select {
 	case err := <-errCh:
+		cancel()
+		working.Wait(shutdownWait)
 		return err
 	case <-ctx.Done():
 		log.Printf("正在停止服务……")
@@ -259,15 +269,35 @@ func (a *App) Run(parent context.Context) error {
 		restarting = true
 		log.Printf("更换数据库地址：正在重启服务……")
 	}
-	shutdownCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+
+	// 1. 关掉监听，不再接新请求；已经在处理的请求接着处理（Shutdown 会等它们，最多等到 shutdownWait）。
+	shutdownCtx, stop := context.WithTimeout(context.Background(), shutdownWait)
 	defer stop()
-	err := a.server.Shutdown(shutdownCtx)
-	cancel() // 后台任务随 ctx 一起停
+	shutdownErr := make(chan error, 1)
+	go func() { shutdownErr <- a.server.Shutdown(shutdownCtx) }()
+	// 2. 通知后台工作停下：建索引、图片理解、Git 同步收尾，队列不再取新任务。
+	cancel()
+	// 3. 等后台工作退出，最多 shutdownWait。
+	if working.Wait(shutdownWait) {
+		log.Printf("后台工作都已停好")
+	}
+	err := <-shutdownErr
+	if err != nil {
+		_ = a.server.Close() // 还没断开的连接直接关掉
+	}
+	// 4. 返回后 defer 关数据库。
 	if restarting {
 		return ErrRestart
 	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil // 等不到的连接已经关掉了，不算停止失败
+	}
 	return err
 }
+
+// shutdownWait 是停服务时最多等多久：已经在处理的请求、后台工作的收尾。
+// systemd 默认等 90 秒才强行结束进程，这里留足余量。
+const shutdownWait = 30 * time.Second
 
 // ResetRootPassword 把根账号的密码恢复成初始密码（忘记密码时在服务器上执行 simpleops-knowledge -reset-root-password）。
 func ResetRootPassword(ctx context.Context, configPath string) error {

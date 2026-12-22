@@ -7,7 +7,7 @@
 # 配置 /etc/simpleops-knowledge，数据 /var/lib/simpleops-knowledge），只是放的方式不同：
 #   tar.gz   解压后运行 deploy/install.sh，它把文件复制过去再做设置
 #   rpm/deb  包管理器把文件放好，装完后运行 simpleops-knowledge-setup 做设置（就是同一个 install.sh）
-# 版本号和 SimpleOps Agent 一起走：同一个版本号的两个程序接口约定（contract/）一致。
+# 版本号和 SimpleOps Agent 分开走，配套关系写在两边的更新说明里；接口约定见 contract/。
 version: 2
 project_name: simpleops-knowledge
 
@@ -31,14 +31,17 @@ builds:
       - arm64
     flags:
       - -trimpath
-    # 把时区数据编进程序：机器上没装 tzdata 时，环境的时区（Git 同步按它定时）照样能用。
+    # timetzdata：把时区数据编进程序，机器上没装 tzdata 时，环境的时区（Git 同步按它定时）照样能用。
+    # nomsgpack：不带 Gin 的 MessagePack 编解码（没有接口用它），程序小 6 MB。
+    # 和 Makefile 的 RELEASE_TAGS 保持一致。
     tags:
       - timetzdata
+      - nomsgpack
     # 版本号和标签一模一样（v1.2.3），试打时写成快照版本。
     ldflags:
       - -s -w -X github.com/zed123-hub/simpleops-knowledge/internal/kbapp.Version={{ if .IsSnapshot }}{{ .Version }}{{ else }}{{ .Tag }}{{ end }}
 
-# 文件名里不带版本号：README 里的安装命令用 releases/latest/download/<文件名>，每次发版都不用改。
+# 文件名里不带版本号：正式版的安装命令用 releases/latest/download/<文件名>；README 里写着版本号，发版时一起改。
 archives:
   - id: tar
     ids: [simpleops-knowledge]
@@ -66,6 +69,7 @@ archives:
       - NOTICE
       - THIRD_PARTY_LICENSES
       - README.md
+      - README.zh-CN.md
       - CHANGELOG.md
 
 nfpms:

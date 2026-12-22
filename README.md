@@ -1,83 +1,154 @@
 <div align="center">
 
+<img src="frontend/src/assets/brand/logo.png" alt="" width="72" height="72">
+
 # SimpleOps Knowledge
 
-**给运维 AI 用的项目知识库：按环境存资料，回答能追到原文**
+**An open-source knowledge base for operations teams and their AI agents: documents kept separately for each environment, every answer traceable to the original.**
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![CI](https://github.com/zed123-hub/simpleops-knowledge/actions/workflows/ci.yml/badge.svg)](https://github.com/zed123-hub/simpleops-knowledge/actions/workflows/ci.yml)
+**English** | [简体中文](README.zh-CN.md)
+
 [![Release](https://img.shields.io/github/v/release/zed123-hub/simpleops-knowledge?include_prereleases)](https://github.com/zed123-hub/simpleops-knowledge/releases)
+[![CI](https://github.com/zed123-hub/simpleops-knowledge/actions/workflows/ci.yml/badge.svg)](https://github.com/zed123-hub/simpleops-knowledge/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
+[Capabilities](#capabilities) · [Architecture](#architecture) · [Security](#security) · [Quick start](#quick-start) · [Documentation](#documentation)
 
 </div>
 
-## 为什么需要它
+## Overview
 
-项目的参数表、预案和复盘散在共享盘、Git 和各人的电脑里，生产和测试的资料混在一起。
-让 AI 来查时，它分不清哪份是哪个环境的、是不是最新的，答出来也说不清依据是哪一版的哪一段。
-资料一旦过期或说错，比没有资料更危险。
+Parameter sheets, runbooks and post-mortems tend to be spread over shared drives, Git repositories and personal computers, with production and test documents side by side. An AI assistant that searches them cannot tell which environment a document belongs to or whether it is still current. In operations, an outdated or misattributed instruction is worse than none.
 
-## SimpleOps Knowledge 怎么做
+SimpleOps Knowledge is a self-hosted server that keeps these documents in one place, separated by project and environment. People read and maintain them in the web interface. AI agents search them through the Model Context Protocol (MCP) and receive each passage together with its document, version, exact location and review status.
 
-**1. 按项目和环境分库。**
-每个环境一个环境库，项目通用的资料放通用库；查生产只查生产的库和通用库，查不到别的环境。
+It is the knowledge base of [SimpleOps Agent](https://github.com/zed123-hub/simpleops-agent), and it works on its own with any other tool that supports MCP.
 
-**2. 回答能追到原文。**
-Word、Excel、PDF、PPT、draw.io、Visio、图片都能导入，检索结果精确到第几版、哪一页、哪一行；文档有负责人和核实周期，过期了会提醒。设计书放在 Git 上的，可以让一个文件夹跟着仓库自动同步。
+## Capabilities
 
-**3. 自己部署，谁都能接。**
-装在你自己的服务器上，资料存在你自己的 PostgreSQL 里。对外提供 MCP（`search`、`fetch`），[SimpleOps Agent](https://github.com/zed123-hub/simpleops-agent) 和别的 AI 工具都能接；不配模型也能用关键词检索，要完全不出内网就接本地模型。
+### One library per environment
 
-## 它做了什么
+- Each environment has its own library, and each project has a common library for documents that apply everywhere. A search in production sees only the production library and the common one.
+- Each result names the library it comes from. When the two disagree, the environment library is the one to follow: SimpleOps Agent applies this rule itself, and other tools can apply it from the library name in each result.
+- One installation can serve several projects and several agents. An access token can be limited to selected projects; its holder cannot search, open or change anything in the others.
 
-1. 把《数据库主库切换手册.docx》传进“生产环境”的环境库，把架构图 `topology.drawio` 传进项目通用库。
-2. SimpleOps Agent 在生产环境里被问到“主库挂了怎么切”，经 MCP 查到手册第 3 版的“切换步骤”一节和拓扑图里主从两台机器的连线。
-3. Agent 的答复底部列出这两条来源，点开在右侧看到原件，并跳到引用的那一段；手册超过核实周期没人确认时，答复会提醒“可能过期，涉及操作先和负责人确认”。
+### Every answer leads back to the original
 
-## 快速开始
+- Word, Excel, PowerPoint, PDF, draw.io, Visio, Markdown, CSV, source code, logs and images are imported with their structure: heading, page, slide, worksheet and cell range, or line number. Images and scanned PDFs can be imported once an image model has been configured.
+- The original file is stored next to the searchable text. In SimpleOps Agent and in the web interface, a citation opens the original at the passage in question; other MCP clients receive a link to the document together with the version and the exact location.
+- draw.io and Visio diagrams are read directly from the file, including nodes, connections and labels, without an image model.
 
-### 需要什么
+### Documents that stay current
 
-- 一台 Linux 服务器（x86_64），内存 1GB 以上。
-- 一个 PostgreSQL（15 以上，字符集 UTF8），装好 pgvector 扩展，和一个专属账号。**程序和数据库是分开的**：安装时不装数据库，装好后在网页上填数据库地址。单机试用就先在这台机器上装一个，命令见[准备数据库](docs/manual/zh/install-upgrade.md#准备数据库)。
-- 向量模型、重排模型、图片理解模型都是可选的，以后在网页上配。
+- Every upload and edit creates a new version. Earlier versions can be viewed and restored, and a citation keeps the version it was made from.
+- Documents have an owner and a review period. Once the period has passed, search results are marked as possibly outdated until someone confirms the document or a new version is saved.
+- A folder can follow a directory in a Git repository. Only changed files are imported, on a schedule or on demand, and the documents stay read-only here.
 
-### 安装
+### Search you can measure
 
-> **现在只有预发布版本 v1.0.0-rc.5。** 正式版 v1.0.0 发布之前，下面命令里的 `latest/download` 要换成 `download/v1.0.0-rc.5`。从 rc.5 起版本号和 SimpleOps Agent 分开走，Agent 的[更新说明](https://github.com/zed123-hub/simpleops-agent/blob/main/CHANGELOG.md)里写明每个 Agent 版本配哪个知识库版本（现在是 Agent v1.0.0-rc.9 配知识库 v1.0.0-rc.5）。
+- Keyword search and vector search run side by side, their results are merged and, if configured, reranked by a model.
+- Without any model, keyword search alone works.
+- For each library you can keep a list of real questions with the documents that should be found, and compare the hit rate of four search modes: keyword, vector, both combined, and both with reranking. Modes that need a model can be compared once that model is configured.
 
-RHEL、Rocky、AlmaLinux、openEuler 等：
+### Open to any agent
+
+- Two MCP tools, `search` and `fetch`, over Streamable HTTP. Any MCP client that supports this transport and can send an access token in a request header can use them.
+- Connected to SimpleOps Agent, the platform also receives post-mortem drafts from resolved incidents. A draft can be found by search only after a person has approved it.
+
+Search results in the web interface, on an installation without any model. An agent receives the same passages:
+
+![Search results with document, section, version, line numbers, owner and library](docs/images/search.en.png)
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture.en.dark.svg">
+  <img src="docs/images/architecture.en.light.svg" alt="Structure of SimpleOps Knowledge: documents come from uploads, Git repositories and SimpleOps Agent, are kept in one library per environment plus a common library, and are served to the web interface, SimpleOps Agent and any MCP client.">
+</picture>
+
+| Part | Technology |
+| --- | --- |
+| Backend | Go, Gin, GORM |
+| Web interface | Vue 3 and TypeScript, compiled into the server binary |
+| Storage and search | PostgreSQL 15 or later with [pgvector](https://github.com/pgvector/pgvector) |
+| Interface for agents | Model Context Protocol (Streamable HTTP) |
+| Models (optional) | Embedding, reranking and image understanding, from a vendor or running locally |
+| Packages | rpm, deb and tar.gz, for amd64 and arm64 |
+
+## Security
+
+- **Masking on import**: passwords, keys and tokens in documents are detected and, unless you choose to keep them, masked. The original of a masked document is available only to operators and administrators, and never through MCP. Detection is rule-based and does not replace your own review.
+- **Tokens**: access tokens are stored as hashes, shown once, limited by role and project, and can be revoked at any time.
+- **Credentials**: model API keys are stored encrypted and Git tokens in files that only the service can read. Neither can be read back through the web interface or the API.
+- **Data stays with you**: documents are stored in your own PostgreSQL. Text and images are sent to a model provider only if you configure one, and local models keep everything inside your network.
+
+Details and known limitations are in [SECURITY.md](SECURITY.md) (Chinese). Please report vulnerabilities privately, as described there.
+
+## Quick start
+
+### Requirements
+
+- A Linux server (x86_64 or arm64) with 1 GB of memory or more
+- PostgreSQL 15 or later with UTF-8 encoding and the pgvector extension. SimpleOps Knowledge needs its own account and an empty database `simpleops_knowledge` in which a superuser has run `CREATE EXTENSION vector` once. The database is separate from the program; the [commands](docs/manual/zh/install-upgrade.md#准备数据库), also for a single test server, are in the manual
+- Models are optional and can be configured later in the web interface
+
+### Install
+
+> [!NOTE]
+> The current version is the pre-release **v1.0.0-rc.7**. Until v1.0.0 is released, the commands name the version explicitly.
+
+RHEL, Rocky Linux, AlmaLinux, openEuler:
 
 ```bash
-sudo dnf install -y https://github.com/zed123-hub/simpleops-knowledge/releases/latest/download/simpleops-knowledge-linux-amd64.rpm
+sudo dnf install -y https://github.com/zed123-hub/simpleops-knowledge/releases/download/v1.0.0-rc.7/simpleops-knowledge-linux-amd64.rpm
 sudo simpleops-knowledge-setup
 ```
 
-Debian、Ubuntu：
+Debian, Ubuntu:
 
 ```bash
-curl -LO https://github.com/zed123-hub/simpleops-knowledge/releases/latest/download/simpleops-knowledge-linux-amd64.deb
+curl -LO https://github.com/zed123-hub/simpleops-knowledge/releases/download/v1.0.0-rc.7/simpleops-knowledge-linux-amd64.deb
 sudo apt install -y ./simpleops-knowledge-linux-amd64.deb
 sudo simpleops-knowledge-setup
 ```
 
-`simpleops-knowledge-setup` 不提问，启动服务后打印出网址。ARM 服务器把文件名里的 `amd64` 换成 `arm64`；其他发行版用 `.tar.gz`，解压后运行 `sudo bash deploy/install.sh`。
+On ARM servers, replace `amd64` with `arm64`. For other distributions with systemd, unpack `simpleops-knowledge-linux-amd64.tar.gz` and run `sudo bash deploy/install.sh` in the unpacked directory. The packages can also be downloaded elsewhere and copied to a server without internet access.
 
-用浏览器打开打印出来的网址（默认是 `http://<服务器地址>:18900`），用默认管理员 `SimpleOps` / `SimpleOps` 登录，第一页“连接数据库”填好地址、测试、保存，程序重启后再登录一次就能上传资料了。要接到 SimpleOps Agent，见[接入 SimpleOps Agent 和别的工具](docs/manual/zh/connect.md)。
+### First steps
 
-> 默认密码是公开的。试用可以不改，放到真实环境之前请先在左下角头像菜单里改掉。其他注意事项见 [SECURITY.md](SECURITY.md)。
+1. Open `http://<server>:18900` and sign in as `SimpleOps` with the password `SimpleOps`. The interface starts in Chinese; switch it to English on the sign-in page. If the page does not open from another computer, the server's firewall is probably blocking port 18900; `simpleops-knowledge-setup` prints the command that opens it.
+2. Enter the PostgreSQL address, test the connection and save. The program restarts, creates its tables and shows the sign-in page again after a few seconds; sign in once more.
+3. Create your project and environments under "Projects & libraries", then upload the first documents.
 
-[使用手册](docs/manual/zh/index.md) · [安装、升级与备份](docs/manual/zh/install-upgrade.md) · [更新说明](CHANGELOG.md)
+> [!WARNING]
+> The default password is public. Change it before you store real documents, and use HTTPS when other computers can reach the server: set `server.tls` in `config.yaml`, or place it behind a reverse proxy.
 
-## 目前的状态
+### Connect an agent
 
-v1.0 是第一个公开版本，在 Linux x86_64 上验证过。从 Git 仓库同步和接本地模型（Ollama、vLLM 等）开发时只用模拟服务测过，还没有在真实环境里充分验证，遇到问题请提 Issue。
+- **SimpleOps Agent**: create a token here under Settings › API tokens, then enter the address and the token in the agent under Settings › Knowledge base. If the agent is already installed on the same server and you give `simpleops-knowledge-setup` the database address the first time you run it, the command does this for you ([how](docs/manual/zh/install-upgrade.md#用命令一次装完)). SimpleOps Knowledge v1.0.0-rc.7 is tested with SimpleOps Agent v1.0.0-rc.20.
+- **Other MCP clients**: connect to `http://<server>:18900/mcp` with the header `Authorization: Bearer <token>`.
 
-程序自己只提供 HTTP，需要 HTTPS 时请放在 Nginx、Caddy 等反向代理后面，配置见[配 HTTPS](docs/manual/zh/install-upgrade.md#配-https)。
+Both are described in [Connecting SimpleOps Agent and other tools](docs/manual/zh/connect.md) (Chinese).
 
-## 参与
+## Project status
 
-问题和建议请提 [Issue](https://github.com/zed123-hub/simpleops-knowledge/issues)，想改代码先看 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请按 [SECURITY.md](SECURITY.md) 走私密报告。
+SimpleOps Knowledge is in the release-candidate stage of v1.0 and has been validated on Linux x86_64. Synchronisation from Git has been used with a repository on GitHub. GitLab, Gitea and local models have been tested with simulated services only, so reports from real installations are welcome.
 
-## 许可证
+## Documentation
+
+The manual is written in Chinese. The web interface is available in English and Chinese.
+
+| Document | Content |
+| --- | --- |
+| [Using the knowledge base](docs/manual/zh/knowledge.md) | Libraries, uploads, versions, Git synchronisation, search |
+| [Connecting SimpleOps Agent and other tools](docs/manual/zh/connect.md) | Access tokens, MCP, several agents on one installation |
+| [Installation, upgrade and backup](docs/manual/zh/install-upgrade.md) | Database, packages, HTTPS, offline installation |
+| [Changelog](CHANGELOG.md) | Changes in each version |
+
+## Contributing
+
+Bug reports and suggestions are welcome as [issues](https://github.com/zed123-hub/simpleops-knowledge/issues), in English or Chinese. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+
+## License
 
 [Apache License 2.0](LICENSE)

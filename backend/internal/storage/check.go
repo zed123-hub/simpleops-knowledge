@@ -98,9 +98,9 @@ func (r *Report) warn(format string, args ...any) {
 // 装不上不报错：Check 会说明原因和请 DBA 执行的语句。
 func EnsureVector(ctx context.Context, d *Database) {
 	var installed int
-	d.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_extension WHERE extname = 'vector'`).Scan(&installed)
-	if installed == 0 {
-		d.SQL.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`)
+	err := d.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_extension WHERE extname = 'vector'`).Scan(&installed)
+	if err == nil && installed == 0 {
+		_, _ = d.SQL.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`)
 	}
 }
 
@@ -122,7 +122,7 @@ func vectorCreatable(ctx context.Context, d *Database) bool {
 	if err != nil {
 		return false
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS vector`)
 	return err == nil
 }
@@ -159,9 +159,13 @@ func check(ctx context.Context, d *Database, candidate bool) *Report {
 		r.warn("数据库服务器和本机的时钟相差 %s，“最近一小时”这类问题可能算错时间段。请两边都开启时间同步（chrony/ntp）。", r.ClockSkew)
 	}
 
-	d.SQL.QueryRowContext(ctx, `SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), '')`).Scan(&r.VectorVersion)
-	d.SQL.QueryRowContext(ctx, `SELECT coalesce((SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), '')`).Scan(&r.VectorOnDisk)
+	err = d.SQL.QueryRowContext(ctx, `
+		SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), ''),
+		       coalesce((SELECT default_version FROM pg_available_extensions WHERE name = 'vector'), '')`).
+		Scan(&r.VectorVersion, &r.VectorOnDisk)
 	switch {
+	case err != nil: // 查不出来和“没装”是两回事，不能让人白白去装一遍
+		r.fail("查询 pgvector 扩展的情况失败：%s", plainError(err))
 	case r.VectorVersion == "" && r.VectorOnDisk == "":
 		r.fail("数据库服务器上没有安装 pgvector 扩展。请在数据库服务器上安装 pgvector（%s 或更高，推荐 %s 以上），再在库里执行：CREATE EXTENSION vector;",
 			MinVectorVersion, SafeVectorVersion)
